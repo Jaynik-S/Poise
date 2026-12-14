@@ -1,0 +1,14 @@
+Plumb uses two local, unmodified ONNX models. The application never fetches weights.
+
+MoveNet SinglePose Lightning by Google, Apache 2.0 (MoveNet-LICENSE.txt)
+ONNX conversion by Xenova
+https://huggingface.co/Xenova/movenet-singlepose-lightning/blob/main/onnx/model.onnx
+SHA-256 1ad4f8d6c2f776a9967db3993c9ca740bc350104f9d37c151dc183fc29a464ad
+
+YuNet by Shiqi Yu, MIT (YuNet-LICENSE.txt)
+https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+face_detection_yunet_2026may.onnx
+SHA-256 ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0
+
+Microsoft.ML.OnnxRuntime 1.26.0, MIT (ONNXRuntime-LICENSE.txt and ONNXRuntime-Notices.txt)
+https://github.com/microsoft/onnxruntime

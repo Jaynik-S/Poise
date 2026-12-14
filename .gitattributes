@@ -1,0 +1,4 @@
+*.onnx binary
+*.png binary
+*.ico binary
+App/Assets/*.txt -diff

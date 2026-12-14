@@ -1,0 +1,4 @@
+astronaut.png is the public-domain NASA photograph of Eileen Collins from scikit-image v0.24.0.
+https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut
+https://github.com/scikit-image/scikit-image/blob/v0.24.0/skimage/data/astronaut.png
+It is used only in the test project.
