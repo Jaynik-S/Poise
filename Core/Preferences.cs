@@ -1,0 +1,45 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Plumb;
+
+public sealed class Profile
+{
+    public string Name { get; set; } = "My desk";
+    public CameraDevice? Camera { get; set; }
+    public Posture? Baseline { get; set; }
+    public DateTimeOffset? Calibrated { get; set; }
+    public int Threshold { get; set; } = 75;
+    public int Grace { get; set; } = 8;
+    public bool Notification { get; set; } = true;
+    public bool Sound { get; set; }
+}
+
+public sealed class Preferences
+{
+    public List<Profile> Profiles { get; set; } = [new()];
+    public int ActiveIndex { get; set; }
+    public bool Paused { get; set; }
+    [JsonIgnore] public Profile Current => Profiles[ActiveIndex];
+
+    public static Preferences Load(string path)
+    {
+        if (!File.Exists(path)) return new();
+        var data = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path));
+        if (data?.Profiles is not { Count: > 0 } || (uint)data.ActiveIndex >= data.Profiles.Count
+            || data.Profiles.Any(p => p == null || string.IsNullOrWhiteSpace(p.Name)
+                || p.Threshold is < 50 or > 95 || p.Grace is < 2 or > 60
+                || p.Camera is { Id: null or "" } || p.Baseline is { Span: < 0.026 }
+                || p.Baseline != null && p.Camera == null))
+            throw new InvalidDataException("Invalid profile settings.");
+        return data;
+    }
+
+    public void Save(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = path + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temporary, path, true);
+    }
+}

@@ -11,13 +11,16 @@ var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
 var blank = model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
 image.CopyPixels(pixels, image.PixelWidth * 4, 0);
 var person = model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
-
-
 Check(person is not null && person.LeftShoulder.Seen && person.RightShoulder.Seen && blank is null, "photo and empty frame");
 var close = new CroppedBitmap(image, new System.Windows.Int32Rect(75, 15, 300, 200));
 var closePixels = new byte[300 * 200 * 4];
 close.CopyPixels(closePixels, 300 * 4, 0);
 Check(model.Estimate(closePixels, 300, 200)?.Head.Valid == true, "tight face crop");
+Check(Posture.Measure(person)?.ShoulderSlope != null && Posture.Measure(blank) == null, "landmarks to measurements");
+Check(Posture.Measure(model.Estimate(closePixels, 300, 200))?.Coverage == "Head only", "cropped shoulders ignored");
+TestScoring();
+TestAlerts();
+TestProfiles();
 var sw = Stopwatch.StartNew();
 for (int i = 0; i < 30; i++) model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
 Console.WriteLine($"Average inference: {sw.Elapsed.TotalMilliseconds / 30:F1} ms");
@@ -47,4 +50,81 @@ static void Check(bool condition, string label)
 {
     if (!condition) throw new InvalidOperationException("FAIL: " + label);
     Console.WriteLine("PASS: " + label);
+}
+
+static void TestScoring()
+{
+    static Joint J(double x, double y) => new(x, y, 0.8);
+    var face = new Face(J(-0.04, 0.24), J(0.04, 0.24), J(0, 0.28), J(-0.03, 0.32), J(0.03, 0.32));
+    var pose = new Pose(face, J(0.19, 0.46), J(-0.19, 0.46), J(0.13, 0.86), J(-0.13, 0.86));
+    var reference = Posture.Measure(pose)!;
+    var partial = Posture.Measure(pose with { LeftShoulder = new(0, 0.2, 0.1) })!;
+    var head = Posture.Measure(new(face))!;
+    Check(reference.TrunkLean == 0 && reference.Compare(reference)?.Score == 100, "full baseline");
+    Check(partial.RightGap != null && partial.ShoulderSlope == null && reference.Compare(partial)?.Score == 100, "one shoulder");
+    Check(reference.Compare(head)?.Score == 100 && head.Compare(reference)?.Score == 100, "optional features");
+    Check(reference.Compare(head with { EyeY = 0.3 })?.Score < 75, "slump with only face visible");
+    Check(reference.Compare(reference with { Span = 0.102 })?.Score < 75, "moving closer");
+    Check(reference.Compare(reference with { Pitch = 0.72 })?.Score < 75, "chin angle");
+    Check(reference.Compare(reference with { TrunkLean = 0.25 })?.Score < 75, "torso lean");
+    Check(reference.Compare(reference with { ShoulderSlope = 0.22 })?.Score < 75, "shoulder tilt");
+    Check(reference.Compare(reference with { Turn = 0.5 }) == null, "looking away");
+    var capture = new Calibration(0);
+    Posture? baseline = null;
+    for (int i = 0; i < 20; i++)
+        baseline ??= capture.Add(i * 0.2, i == 9 ? head with { EyeY = 0.53 } : reference);
+    Check(baseline == reference, "steady median despite one outlier");
+    capture = new Calibration(0);
+    for (int i = 0; i < 70; i++)
+        baseline = capture.Add(i * 0.2, i % 2 == 0 ? reference : head with { EyeY = 0.53 });
+    Check(capture.Expired(14) && baseline == null, "reject moving calibration");
+}
+
+static void TestAlerts()
+{
+    var monitor = new AlertMonitor();
+    bool Tick(double t, int? score = 60) => monitor.Update(t, score == null ? null : new(score.Value, "cue"), 75, 3)?.Notify == true;
+    Check(!Tick(0) && !Tick(1) && !Tick(2, 100) && !Tick(3), "brief reach");
+    Check(!Tick(4, null) && !Tick(5) && !Tick(6) && !Tick(7) && Tick(8), "continuous grace after absence");
+    Check(Enumerable.Range(9, 70).All(i => !Tick(i)), "one notification per episode");
+    for (int i = 79; i <= 84; i++) Tick(i, 100);
+    Check(Enumerable.Range(85, 8).Count(i => Tick(i)) == 1, "rearm after recovery");
+    monitor.Reset();
+    Check(Enumerable.Range(93, 10).All(i => !Tick(i)), "cooldown survives resets");
+    monitor = new();
+    Check(!Tick(0) && !Tick(1) && !Tick(10) && !Tick(11) && !Tick(12), "camera stall breaks debounce");
+    Check(monitor.Update(13, new(60, "cue"), 50, 3)?.Below == false, "sensitivity threshold");
+}
+
+static void TestProfiles()
+{
+    var folder = Directory.CreateTempSubdirectory("PlumbTests").FullName;
+    string path = Path.Join(folder, "settings.json");
+    try
+    {
+        var prefs = Preferences.Load(path);
+        prefs.Save(path);
+        prefs.Profiles.Add(new()
+        {
+            Name = "Side",
+            Camera = new("id", "USB"),
+            Threshold = 85,
+            Sound = true,
+            Baseline = new(0.3, 0.08, 0, 0.4, 0, null, null, null, null, null)
+        });
+        prefs.ActiveIndex = 1;
+        prefs.Save(path);
+        var saved = Preferences.Load(path);
+        Check(saved.Current.Name == "Side" && saved.Current.Baseline == prefs.Current.Baseline
+            && saved.Current.Threshold == 85 && saved.Current.Sound && saved.Current.Camera?.Id == "id"
+            && saved.Profiles[0].Baseline == null, "independent camera profiles and atomic replacement");
+        File.WriteAllText(path, """{"Profiles":[]}""");
+        try { Preferences.Load(path); throw new Exception("Invalid profiles accepted"); }
+        catch (InvalidDataException) { Console.WriteLine("PASS: invalid profiles rejected"); }
+    }
+    finally
+    {
+        File.Delete(path);
+        Directory.Delete(folder);
+    }
 }
