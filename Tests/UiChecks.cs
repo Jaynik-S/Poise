@@ -1,0 +1,164 @@
+using Plumb;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+internal static class UiChecks
+{
+    public static void Run(Pose photo, byte[] pixels, bool webcam, bool screenshots)
+    {
+        Exception? error = null;
+        var ui = new Thread(() =>
+        {
+            try
+            {
+                RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+#pragma warning disable WPF0001
+                app.ThemeMode = ThemeMode.Light;
+#pragma warning restore WPF0001
+                app.Resources = new ResourceDictionary { Source = new Uri("/Plumb;component/Styles.xaml", UriKind.Relative) };
+                app.Startup += async (_, _) =>
+                {
+                    try { await Exercise(app, photo, pixels, webcam, screenshots); }
+                    catch (Exception ex) { error = ex; }
+                    finally { app.Shutdown(); }
+                };
+                app.Run();
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        if (!ui.Join(TimeSpan.FromSeconds(40))) throw new TimeoutException("UI test timeout");
+        if (error != null) throw new Exception("WPF checks failed", error);
+    }
+
+    private static async Task Exercise(Application app, Pose photo, byte[] pixels, bool webcam, bool screenshots)
+    {
+        string folder = Directory.CreateTempSubdirectory("PlumbUI").FullName;
+        string path = Path.Join(folder, "test.json");
+        var prefs = new Preferences();
+        prefs.Current.Camera = new("sample", "Test camera");
+        var window = new MainWindow(prefs, path)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -10000,
+            Top = -10000,
+            ShowActivated = false,
+            ShowInTaskbar = false
+        };
+        try
+        {
+            window.Show();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            window.ProcessFrame(0, photo, pixels, 512, 512);
+            Click(window.Capture);
+            for (int i = 0; i < 25; i++) window.ProcessFrame(1 + 0.2 * i, photo, pixels, 512, 512);
+            Check(Preferences.Load(path).Current.Baseline != null && window.Score.Text == "100%", "capture, store and display match");
+            if (screenshots) Snapshot(window, "dashboard");
+            window.Grace.Value = 3;
+            window.Threshold.Value = 80;
+            Check(prefs.Current.Grace == 3 && prefs.Current.Threshold == 80, "edit sensitivity");
+            var h = photo.Head;
+            static Joint Down(Joint point) => point with { Y = point.Y + 0.10 };
+            var dropped = photo with { Head = new(Down(h.RightEye), Down(h.LeftEye), Down(h.Nose), Down(h.RightMouth), Down(h.LeftMouth)) };
+            window.Close();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Check(!window.IsVisible, "closing hides the dashboard");
+            for (int i = 0; i < 8; i++) window.ProcessFrame(6 + 0.5 * i, dropped, pixels, 512, 512);
+            var alert = app.Windows.OfType<Reminder>().Single();
+            Check(alert.IsVisible && !alert.IsActive, "sustained drift opens a non-activating reminder");
+            if (screenshots) Snapshot(alert, "reminder");
+            alert.Close();
+            Check(!window.IsVisible, "alert leaves dashboard in tray");
+            window.Restore();
+            Check(window.IsVisible, "restore");
+            Click(window.Pause);
+            Check(prefs.Paused && !window.Capture.IsEnabled && window.PauseText.Text == "Resume", "pause releases preview");
+            if (screenshots) Snapshot(window, "paused");
+            if (webcam)
+            {
+                await CheckDialog(app, window, prefs, screenshots);
+                prefs.Current.Notification = false;
+                window.Start();
+                window.TogglePause();
+                for (int i = 0; i < 60 && window.LiveText.Text != "Offline"; i++) await Task.Delay(100);
+                Check(window.LiveText.Text == "Offline" && window.Capture.IsEnabled, "unplugged camera offers retry");
+                window.TogglePause();
+                prefs.Current.Camera = (await CameraDevice.ListAsync()).First();
+                window.TogglePause();
+                for (int i = 0; i < 60 && window.LiveText.Text != "Live"; i++) await Task.Delay(150);
+                Check(window.LiveText.Text == "Live", "real WPF preview started");
+                window.ToTray();
+                await Task.Delay(1000);
+                using var process = Process.GetCurrentProcess();
+                var timer = Stopwatch.StartNew();
+                var before = process.TotalProcessorTime;
+                await Task.Delay(5000);
+                process.Refresh();
+                double cpu = (process.TotalProcessorTime - before).TotalSeconds / timer.Elapsed.TotalSeconds / Environment.ProcessorCount;
+                Console.WriteLine($"Hidden test host: CPU {cpu:P2}, working set {process.WorkingSet64 / 1048576} MiB, private {process.PrivateMemorySize64 / 1048576} MiB");
+                Check(window.LiveText.Text == "Live", "live camera while hidden");
+                window.TogglePause();
+                window.TogglePause();
+                for (int i = 0; i < 60 && window.LiveText.Text != "Live"; i++) await Task.Delay(150);
+                Check(window.LiveText.Text == "Live", "camera reacquired after pause");
+            }
+        }
+        finally
+        {
+            await window.Finish();
+            window.Close();
+            File.Delete(path);
+            Directory.Delete(folder);
+        }
+    }
+
+    private static async Task CheckDialog(Application app, MainWindow window, Preferences prefs, bool screenshots)
+    {
+        var task = app.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = app.Windows.OfType<ProfileDialog>().Single();
+            try
+            {
+                for (int i = 0; i < 50 && !dialog.Save.IsEnabled; i++) await Task.Delay(100);
+                Check(dialog.Save.IsEnabled, "camera list in profile dialog");
+                dialog.TitleBox.Text = "Second desk";
+                if (screenshots) Snapshot(dialog, "profile");
+                Click(dialog.Save);
+            }
+            finally { if (dialog.IsVisible) dialog.Close(); }
+        }).Task.Unwrap();
+        Click(window.NewProfile);
+        await task;
+        Check(prefs.Current.Name == "Second desk" && prefs.Current.Camera != null && prefs.Current.Baseline == null,
+            "create a second profile");
+        window.Profiles.SelectedIndex = 0;
+        Check(prefs.Current.Baseline != null && prefs.Current.Threshold == 80, "restore profile and rules");
+    }
+
+    private static void Check(bool ok, string name)
+    {
+        if (!ok) throw new Exception(name);
+        Console.WriteLine($"PASS: {name}");
+    }
+
+    private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    private static void Snapshot(Window window, string name)
+    {
+        window.UpdateLayout();
+        var visual = (FrameworkElement)window.Content;
+        var bitmap = new RenderTargetBitmap((int)visual.ActualWidth, (int)visual.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Join(AppContext.BaseDirectory, name + ".png"));
+        encoder.Save(file);
+    }
+}

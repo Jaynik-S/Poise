@@ -1,0 +1,26 @@
+<Window x:Class="Plumb.ProfileDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="420" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="White" FontFamily="Segoe UI Variable Text, Segoe UI">
+    <Border Padding="25,22,25,24" Background="White">
+        <StackPanel>
+            <TextBlock Text="Profile name" FontWeight="SemiBold"/>
+            <TextBox x:Name="TitleBox" MaxLength="40" Margin="0,7,0,17" AutomationProperties.Name="Profile name"/>
+            <TextBlock Text="Camera" FontWeight="SemiBold"/>
+            <ComboBox x:Name="Cameras" DisplayMemberPath="Name" Margin="0,7,0,12" AutomationProperties.Name="Camera"
+                      SelectionChanged="CameraChanged"/>
+            <TextBlock x:Name="Note" TextWrapping="Wrap" Style="{StaticResource Secondary}" MinHeight="41"/>
+            <Grid Margin="0,14,0,0">
+                <Button x:Name="Delete" Style="{StaticResource Action}" HorizontalAlignment="Left" Foreground="#B53E39"
+                        Content="Delete" Click="OnDelete"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Style="{StaticResource Action}" IsCancel="True" Content="Cancel" Margin="0,0,8,0"/>
+                    <Button x:Name="Save" Style="{StaticResource Primary}" Click="OnSave" IsDefault="True" AutomationProperties.Name="Save">
+                        <TextBlock Foreground="White" Text="Save"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

@@ -5,6 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <None Update="astronaut.png" CopyToOutputDirectory="PreserveNewest" />
-    <ProjectReference Include="../Core/Core.csproj" />
+    <ProjectReference Include="../App/Plumb.csproj" />
   </ItemGroup>
 </Project>

@@ -4,47 +4,60 @@ using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-using var model = new PoseEstimator();
-var photo = new BitmapImage(new Uri(Path.Join(AppContext.BaseDirectory, "astronaut.png")));
-var image = new FormatConvertedBitmap(photo, PixelFormats.Bgra32, null, 0);
-var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
-var blank = model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
-image.CopyPixels(pixels, image.PixelWidth * 4, 0);
-var person = model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
-Check(person is not null && person.LeftShoulder.Seen && person.RightShoulder.Seen && blank is null, "photo and empty frame");
-var close = new CroppedBitmap(image, new System.Windows.Int32Rect(75, 15, 300, 200));
-var closePixels = new byte[300 * 200 * 4];
-close.CopyPixels(closePixels, 300 * 4, 0);
-Check(model.Estimate(closePixels, 300, 200)?.Head.Valid == true, "tight face crop");
-Check(Posture.Measure(person)?.ShoulderSlope != null && Posture.Measure(blank) == null, "landmarks to measurements");
-Check(Posture.Measure(model.Estimate(closePixels, 300, 200))?.Coverage == "Head only", "cropped shoulders ignored");
-TestScoring();
-TestAlerts();
-TestProfiles();
-var sw = Stopwatch.StartNew();
-for (int i = 0; i < 30; i++) model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
-Console.WriteLine($"Average inference: {sw.Elapsed.TotalMilliseconds / 30:F1} ms");
-if (args.Contains("--camera"))
+Pose? person;
+byte[] pixels;
+using (var model = new PoseEstimator())
 {
-    var devices = await CameraDevice.ListAsync();
-    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-    for (int run = 0; run < 2; run++)
+    var photo = new BitmapImage(new Uri(Path.Join(AppContext.BaseDirectory, "astronaut.png")));
+    var image = new FormatConvertedBitmap(photo, PixelFormats.Bgra32, null, 0);
+    pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
+    var blank = model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
+    image.CopyPixels(pixels, image.PixelWidth * 4, 0);
+    person = model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
+    Check(person is not null && person.LeftShoulder.Seen && person.RightShoulder.Seen && blank is null, "photo and empty frame");
+    var close = new CroppedBitmap(image, new System.Windows.Int32Rect(75, 15, 300, 200));
+    var closePixels = new byte[300 * 200 * 4];
+    close.CopyPixels(closePixels, 300 * 4, 0);
+    Check(model.Estimate(closePixels, 300, 200)?.Head.Valid == true, "tight face crop");
+    Check(Posture.Measure(person)?.ShoulderSlope != null && Posture.Measure(blank) == null, "landmarks to measurements");
+    Check(Posture.Measure(model.Estimate(closePixels, 300, 200))?.Coverage == "Head only", "cropped shoulders ignored");
+    TestScoring();
+    TestAlerts();
+    TestProfiles();
+    var sw = Stopwatch.StartNew();
+    for (int i = 0; i < 30; i++) model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
+    Console.WriteLine($"Average inference: {sw.Elapsed.TotalMilliseconds / 30:F1} ms");
+    if (args.Contains("--camera"))
     {
-        await using var camera = new Camera();
-        await camera.OpenAsync(devices.First(), timeout.Token);
-        int frames = 0, face = 0, shoulders = 0;
-        for (int i = 0; i < 12; i++)
+        var devices = await CameraDevice.ListAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        for (int run = 0; run < 2; run++)
         {
-            await Task.Delay(200, timeout.Token);
-            if (!camera.TryRead()) continue;
-            var pose = model.Estimate(camera.Pixels, camera.Width, camera.Height);
-            frames++;
-            if (pose != null) face++;
-            if (pose != null && pose.LeftShoulder.Seen && pose.RightShoulder.Seen) shoulders++;
+            await using var camera = new Camera();
+            await camera.OpenAsync(devices.First(), timeout.Token);
+            int frames = 0, face = 0, shoulders = 0;
+            var clock = Stopwatch.StartNew();
+            var calibration = new Calibration(0);
+            Posture? liveBaseline = null;
+            for (int i = 0; i < (run == 0 ? 23 : 12); i++)
+            {
+                await Task.Delay(200, timeout.Token);
+                if (!camera.TryRead()) continue;
+                var pose = model.Estimate(camera.Pixels, camera.Width, camera.Height);
+                liveBaseline ??= calibration.Add(clock.Elapsed.TotalSeconds, Posture.Measure(pose));
+                frames++;
+                if (pose != null) face++;
+                if (pose != null && pose.LeftShoulder.Seen && pose.RightShoulder.Seen) shoulders++;
+            }
+            Console.WriteLine($"{devices[0].Name}: {camera.Width}x{camera.Height}, {frames} frames, {face} faces, {shoulders} shoulder pairs");
+            if (run == 0) Console.WriteLine(liveBaseline == null ? "No stable live pose during probe" : $"Live baseline in memory: {liveBaseline.Coverage}");
+            Check(frames >= 6, "camera open, read and release");
         }
-        Console.WriteLine($"{devices[0].Name}: {camera.Width}x{camera.Height}, {frames} frames, {face} faces, {shoulders} shoulder pairs");
-        Check(frames >= 6, "camera open, read and release");
     }
+}
+if (args.Contains("--ui"))
+{
+    UiChecks.Run(person!, pixels, args.Contains("--camera"), args.Contains("--screenshots"));
 }
 static void Check(bool condition, string label)
 {
@@ -94,6 +107,11 @@ static void TestAlerts()
     monitor = new();
     Check(!Tick(0) && !Tick(1) && !Tick(10) && !Tick(11) && !Tick(12), "camera stall breaks debounce");
     Check(monitor.Update(13, new(60, "cue"), 50, 3)?.Below == false, "sensitivity threshold");
+    monitor = new();
+    Check(!Tick(0, 5) && !Tick(1, 5) && !Tick(2, 5) && !Tick(3, 100), "no reminder after straightening");
+    monitor = new();
+    Check(!Tick(0) && !Tick(1) && !Tick(1.5, null) && !Tick(2) && !Tick(3) && Tick(4),
+        "brief dropout freezes grace without losing confirmed drift");
 }
 
 static void TestProfiles()
