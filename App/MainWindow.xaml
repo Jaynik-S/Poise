@@ -2,165 +2,274 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Poise"
-        Title="Poise" Icon="Poise.ico" Width="916" Height="690" MinWidth="680" MinHeight="525"
-        Background="#F5F7FC" WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
-        FontFamily="Segoe UI Variable Text, Segoe UI" TextOptions.TextFormattingMode="Display">
-    <Viewbox Stretch="Uniform" StretchDirection="Both">
-        <Grid Width="896" Height="640" Background="#F5F7FC">
-            <Grid Margin="26,0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="84"/>
-                    <RowDefinition Height="302"/>
-                    <RowDefinition Height="16"/>
-                    <RowDefinition Height="186"/>
-                    <RowDefinition Height="52"/>
-                </Grid.RowDefinitions>
+        Title="Poise" Icon="Poise.ico" Width="364" Height="474"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" UseLayoutRounding="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI" TextOptions.TextFormattingMode="Display"
+        KeyDown="OnKeyDown">
+    <Border CornerRadius="15" Background="{StaticResource Canvas}"
+            BorderBrush="{StaticResource Rule}" BorderThickness="1" ClipToBounds="True">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="34"/>
+            </Grid.RowDefinitions>
+
+            <!-- Draggable Custom Chrome Header -->
+            <Grid Grid.Row="0" Background="Transparent" Margin="14,11,10,6"
+                  MouseLeftButtonDown="OnHeaderDrag">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="{StaticResource PoiseMark}" Width="22" Height="22"/>
+                    <TextBlock Text="Poise" FontFamily="{StaticResource DisplaySerif}"
+                               FontSize="16" Foreground="{StaticResource Ink}" Margin="8,0,0,1"/>
+                    <TextBlock Text="·" Foreground="{StaticResource Subtle}" FontSize="13" Margin="7,0"/>
+                    <TextBlock x:Name="ActiveDesk" Text="My desk" Foreground="{StaticResource Muted}"
+                               FontSize="12.5" MaxWidth="168" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Button x:Name="HideButton" Style="{StaticResource GhostIconButton}" HorizontalAlignment="Right"
+                        Content="&#xE896;" AutomationProperties.Name="Hide to tray"
+                        ToolTip="Hide to system tray (Esc)" Click="OnHide"/>
+            </Grid>
+
+            <!-- 3-Tab Segmented Switcher -->
+            <Border Grid.Row="1" Margin="14,2,14,10" Padding="3" CornerRadius="10"
+                    Background="{StaticResource Surface}" BorderBrush="{StaticResource Rule}" BorderThickness="1">
                 <Grid>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Source="{StaticResource PoiseMark}" Width="36" Height="36"/>
-                        <TextBlock Text="Poise" FontSize="25" FontWeight="Bold" Margin="10,0,22,2"/>
-                        <Border Width="1" Background="#D6DCEC" Height="26" Margin="0,0,20,0"/>
-                        <ComboBox x:Name="Profiles" Width="188" Height="36" VerticalAlignment="Center"
-                                  DisplayMemberPath="Name" SelectionChanged="OnSwitch" AutomationProperties.Name="Desk profile"/>
-                        <Button x:Name="EditProfile" Style="{StaticResource IconButton}" Content="&#xE70F;"
-                                Margin="7,0" AutomationProperties.Name="Edit profile" ToolTip="Edit profile or camera" Click="OnEdit"/>
-                        <Button x:Name="NewProfile" Style="{StaticResource Action}" Content="+  New profile"
-                                Height="36" Padding="12,0" Click="OnNew"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button x:Name="Pause" AutomationProperties.Name="{Binding Text, ElementName=PauseText}" Style="{StaticResource Action}" Height="36" Click="OnPause" ToolTip="Pause monitoring and release the camera">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <RadioButton x:Name="TabMonitor" Grid.Column="0" GroupName="FlyoutTabs" Content="Monitor"
+                                 Style="{StaticResource SegmentTab}" IsChecked="True" Checked="OnTabChanged"/>
+                    <RadioButton x:Name="TabAlerts" Grid.Column="1" GroupName="FlyoutTabs" Content="Alerts"
+                                 Style="{StaticResource SegmentTab}" Checked="OnTabChanged"/>
+                    <RadioButton x:Name="TabDesks" Grid.Column="2" GroupName="FlyoutTabs" Content="Desks"
+                                 Style="{StaticResource SegmentTab}" Checked="OnTabChanged"/>
+                </Grid>
+            </Border>
+
+            <!-- Tab Content Area -->
+            <Grid Grid.Row="2" Margin="14,2,14,14">
+                <!-- TAB 1: MONITOR -->
+                <Grid x:Name="MonitorPane" Visibility="Visible">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="168"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Camera Preview -->
+                    <Grid Grid.Row="0">
+                        <Grid.Clip>
+                            <RectangleGeometry Rect="0,0,334,168" RadiusX="11" RadiusY="11"/>
+                        </Grid.Clip>
+                        <Border Background="#101211"/>
+                        <local:Preview x:Name="Video"/>
+                        <StackPanel x:Name="Placeholder" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock x:Name="VideoGlyph" Text="&#xE714;" FontFamily="{StaticResource Symbols}"
+                                       FontSize="24" HorizontalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                            <TextBlock x:Name="VideoMessage" Foreground="{StaticResource Muted}" FontSize="12"
+                                       Text="Starting camera…" Margin="0,9,0,0" HorizontalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- Top-left live pill -->
+                        <Border Background="#CC101211" BorderBrush="#26FFFFFF" BorderThickness="1"
+                                CornerRadius="10" VerticalAlignment="Top" HorizontalAlignment="Left"
+                                Margin="9" Padding="8,3">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="PauseGlyph" FontFamily="{StaticResource Symbols}" Text="&#xE769;" Margin="0,0,8,0"/>
+                                <Ellipse x:Name="LiveDot" Width="6" Height="6" Fill="{StaticResource Subtle}"/>
+                                <TextBlock x:Name="LiveText" Text="Starting" FontSize="11" Foreground="{StaticResource Ink}"
+                                           Margin="6,0,0,1"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Top-right coverage pill -->
+                        <Border x:Name="CoveragePill" Background="#CC101211" BorderBrush="#1FFFFFFF" BorderThickness="1"
+                                CornerRadius="10" VerticalAlignment="Top" HorizontalAlignment="Right"
+                                Margin="9" Padding="8,3" Visibility="Collapsed">
+                            <TextBlock x:Name="Coverage" Foreground="{StaticResource Muted}" FontSize="11"/>
+                        </Border>
+
+                        <!-- Bottom camera & baseline strip -->
+                        <Border VerticalAlignment="Bottom" Height="44">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#000D0F0E" Offset="0"/>
+                                    <GradientStop Color="#DE0D0F0E" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Grid VerticalAlignment="Bottom" Margin="10,0,10,7">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="CameraName" Grid.Column="0" TextTrimming="CharacterEllipsis"
+                                           FontSize="11" Foreground="#DCE2DF" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="Saved" Grid.Column="1" FontSize="11" Foreground="#9CA6A1"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Crisp subtle border ring over clipped video -->
+                        <Border CornerRadius="11" BorderBrush="{StaticResource Rule}" BorderThickness="1" IsHitTestVisible="False"/>
+                    </Grid>
+
+                    <!-- Score + Linear Threshold Meter -->
+                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,8,0,4">
+                        <Grid>
+                            <TextBlock x:Name="Score" Text="—" FontFamily="{StaticResource DisplaySerif}"
+                                       FontSize="30" Foreground="{StaticResource Ink}" HorizontalAlignment="Left"/>
+                            <Border x:Name="StatusBadge" CornerRadius="11" Padding="9,3"
+                                    Background="{StaticResource Well}" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock x:Name="Status" Text="Starting" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource Muted}"/>
+                            </Border>
+                        </Grid>
+
+                        <!-- Linear posture meter with live alert-threshold tick -->
+                        <Grid x:Name="MeterTrack" Height="14" Margin="0,9,0,7" SizeChanged="OnMeterResized">
+                            <Border Height="7" CornerRadius="3.5" Background="{StaticResource Well}" VerticalAlignment="Center"/>
+                            <Border x:Name="MeterFill" Height="7" Width="0" CornerRadius="3.5"
+                                    Background="{StaticResource Mint}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            <Border x:Name="ThresholdTick" Width="2" Height="13" CornerRadius="1"
+                                    Background="#A8F1F3F2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    ToolTip="Alert threshold"/>
+                        </Grid>
+
+                        <TextBlock x:Name="Hint" Style="{StaticResource Secondary}" TextWrapping="Wrap"
+                                   LineHeight="17" MinHeight="34" VerticalAlignment="Top"/>
+                    </StackPanel>
+
+                    <!-- Primary Actions -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="Capture" Grid.Column="0" Height="36" Style="{StaticResource Primary}"
+                                AutomationProperties.Name="{Binding Text, ElementName=CaptureLabel}" Click="OnCapture">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="CaptureGlyph" FontFamily="{StaticResource Symbols}" Foreground="#F4F8F6"
+                                           Text="&#xE722;" FontSize="14" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="CaptureLabel" Foreground="#F4F8F6" Text="Capture baseline"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="Pause" Grid.Column="2" Height="36" MinWidth="88" Style="{StaticResource Action}"
+                                AutomationProperties.Name="{Binding Text, ElementName=PauseText}"
+                                ToolTip="Pause monitoring and release the camera" Click="OnPause">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="PauseGlyph" FontFamily="{StaticResource Symbols}"
+                                           Text="&#xE769;" FontSize="12" Margin="0,0,7,0"/>
                                 <TextBlock x:Name="PauseText" Text="Pause"/>
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource IconButton}" Margin="8,0,0,0" Content="&#xE896;"
-                                AutomationProperties.Name="Hide to tray" ToolTip="Hide to system tray" Click="OnHide"/>
-                    </StackPanel>
-                </Grid>
-                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="15">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="478"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid>
-                            <Grid.Clip><RectangleGeometry Rect="0,0,478,270" RadiusX="11" RadiusY="11"/></Grid.Clip>
-                            <Border Background="#18253C"/>
-                            <local:Preview x:Name="Video"/>
-                            <StackPanel x:Name="Placeholder" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <TextBlock x:Name="VideoGlyph" Text="&#xE714;" FontFamily="{StaticResource Symbols}" FontSize="32"
-                                           HorizontalAlignment="Center" Foreground="#B6C2DD"/>
-                                <TextBlock x:Name="VideoMessage" Foreground="White" Text="Starting camera…" Margin="0,14,0,0"/>
-                            </StackPanel>
-                            <Border Background="#B8182337" CornerRadius="12" VerticalAlignment="Top" HorizontalAlignment="Left"
-                                    Margin="13" Padding="10,4">
-                                <StackPanel Orientation="Horizontal">
-                                    <Ellipse x:Name="LiveDot" Width="7" Height="7" Fill="#C5CDDB"/>
-                                    <TextBlock x:Name="LiveText" Text="Starting" FontSize="12" Foreground="White" Margin="7,0,0,1"/>
-                                </StackPanel>
-                            </Border>
-                            <Border VerticalAlignment="Bottom" Height="62">
-                                <Border.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#00131B2C" Offset="0"/>
-                                        <GradientStop Color="#DE131B2C" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Border.Background>
-                                <Grid VerticalAlignment="Bottom" Margin="14">
-                                    <TextBlock x:Name="CameraName" TextTrimming="CharacterEllipsis" Width="232" HorizontalAlignment="Left"
-                                               FontSize="12" Foreground="White" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="Coverage" Foreground="White" HorizontalAlignment="Right" FontSize="12"/>
-                                </Grid>
-                            </Border>
-                        </Grid>
-                        <Grid Grid.Column="1" Margin="25,5,10,4">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="Posture match" Style="{StaticResource Heading}"/>
-                                <TextBlock x:Name="Saved" Style="{StaticResource Secondary}" Margin="0,3,0,0"/>
-                            </StackPanel>
-                            <Grid Grid.Row="1">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="107"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid Width="104" Height="104" VerticalAlignment="Center">
-                                    <Ellipse Stroke="#ECF0F7" StrokeThickness="8"/>
-                                    <Path x:Name="Gauge" Stroke="{StaticResource Accent}" StrokeThickness="8"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                    <TextBlock x:Name="Score" Text="—" HorizontalAlignment="Center" FontSize="27" FontWeight="SemiBold"/>
-                                </Grid>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="15,0,0,0">
-                                    <TextBlock x:Name="Status" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="16"/>
-                                    <TextBlock x:Name="Hint" Margin="0,5,0,0" Style="{StaticResource Secondary}" TextWrapping="Wrap" LineHeight="18"/>
-                                </StackPanel>
-                            </Grid>
-                            <Button x:Name="Capture" AutomationProperties.Name="{Binding Text, ElementName=CaptureLabel}" Grid.Row="2" Style="{StaticResource Primary}" Height="42" Click="OnCapture">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="CaptureGlyph" FontFamily="{StaticResource Symbols}" Foreground="White"
-                                               Text="&#xE722;" FontSize="16" Margin="0,0,9,0"/>
-                                    <TextBlock x:Name="CaptureLabel" Foreground="White" Text="Capture baseline"/>
-                                </StackPanel>
-                            </Button>
-                        </Grid>
                     </Grid>
-                </Border>
-                <Grid Grid.Row="3">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}">
+                </Grid>
+
+                <!-- TAB 2: ALERTS -->
+                <Grid x:Name="AlertsPane" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,13">
                         <StackPanel>
-                            <TextBlock Text="Alert sensitivity" Style="{StaticResource Heading}" Margin="0,0,0,11"/>
-                            <Grid>
-                                <TextBlock Text="Alert below"/>
-                                <TextBlock x:Name="ThresholdValue" Foreground="{StaticResource Accent}" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                            <Grid Margin="0,0,0,4">
+                                <TextBlock Text="Alert below" FontSize="12.5" FontWeight="Medium"/>
+                                <TextBlock x:Name="ThresholdValue" Foreground="{StaticResource Mint}"
+                                           FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                             </Grid>
-                            <Slider x:Name="Threshold" Minimum="50" Maximum="95" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
-                                    ValueChanged="OnRule" AutomationProperties.Name="Minimum posture match" Height="29" Margin="0,0,0,6"/>
-                            <Grid>
-                                <TextBlock Text="Wait before alerting"/>
-                                <TextBlock x:Name="GraceValue" Foreground="{StaticResource Accent}" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                            <Slider x:Name="Threshold" Minimum="50" Maximum="95" IsSnapToTickEnabled="True"
+                                    IsMoveToPointEnabled="True" ValueChanged="OnRule"
+                                    AutomationProperties.Name="Minimum posture match" Height="28" Margin="0,0,0,10"/>
+
+                            <Grid Margin="0,0,0,4">
+                                <TextBlock Text="Wait before alerting" FontSize="12.5" FontWeight="Medium"/>
+                                <TextBlock x:Name="GraceValue" Foreground="{StaticResource Mint}"
+                                           FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                             </Grid>
-                            <Slider x:Name="Grace" Minimum="2" Maximum="60" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
-                                    ValueChanged="OnRule" AutomationProperties.Name="Grace period in seconds" Height="29"/>
+                            <Slider x:Name="Grace" Minimum="2" Maximum="60" IsSnapToTickEnabled="True"
+                                    IsMoveToPointEnabled="True" ValueChanged="OnRule"
+                                    AutomationProperties.Name="Grace period in seconds" Height="28"/>
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="2" Style="{StaticResource Card}">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <Grid>
-                                <TextBlock Text="Reminders" Style="{StaticResource Heading}"/>
-                                <Button x:Name="TestAlert" HorizontalAlignment="Right" Style="{StaticResource Action}" Foreground="{StaticResource Accent}"
-                                        Content="Test alert" Padding="11,4" FontSize="13" Click="OnTest"/>
-                            </Grid>
-                            <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                                <CheckBox x:Name="Notify" Style="{StaticResource Switch}" Click="OnRule" Content="Desktop notification"/>
-                                <CheckBox x:Name="Sound" Style="{StaticResource Switch}" Click="OnRule" Content="Sound"/>
-                            </StackPanel>
-                            <TextBlock Grid.Row="2" x:Name="ReminderNote" Style="{StaticResource Secondary}"/>
-                        </Grid>
+
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,7" Margin="0,11,0,0">
+                        <StackPanel>
+                            <CheckBox x:Name="Notify" Style="{StaticResource Switch}" Click="OnRule"
+                                      Content="Desktop reminder"/>
+                            <Border Height="1" Background="{StaticResource Rule}" Margin="0,3"/>
+                            <CheckBox x:Name="Sound" Style="{StaticResource Switch}" Click="OnRule"
+                                      Content="Notification sound"/>
+                        </StackPanel>
                     </Border>
+
+                    <Grid Grid.Row="3">
+                        <TextBlock x:Name="ReminderNote" Style="{StaticResource Secondary}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Margin="0,0,10,0"/>
+                        <Button x:Name="TestAlert" HorizontalAlignment="Right" Style="{StaticResource Action}"
+                                Height="34" Content="Test alert" Click="OnTest"/>
+                    </Grid>
                 </Grid>
-                <Grid Grid.Row="4">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock FontFamily="{StaticResource Symbols}" Text="&#xE72E;" Style="{StaticResource Secondary}" Margin="0,0,6,0"/>
-                        <TextBlock Text="On this device only · Video is never saved" Style="{StaticResource Secondary}"/>
-                    </StackPanel>
-                    <TextBlock x:Name="Footer" Style="{StaticResource Secondary}" HorizontalAlignment="Right"/>
+
+                <!-- TAB 3: DESKS -->
+                <Grid x:Name="DesksPane" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <ListBox x:Name="Profiles" Grid.Row="0" Background="Transparent" BorderThickness="0"
+                             ItemContainerStyle="{StaticResource DeskListItem}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="OnSwitch" AutomationProperties.Name="Desk profile">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,18,0">
+                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{StaticResource Ink}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Summary}" FontSize="11.5" Foreground="{StaticResource Muted}"
+                                               Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Grid Grid.Row="1" Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="NewProfile" Grid.Column="0" Height="36" Style="{StaticResource Primary}"
+                                Content="+  New desk" Click="OnNew"/>
+                        <Button x:Name="EditProfile" Grid.Column="2" Height="36" MinWidth="84"
+                                Style="{StaticResource Action}" Content="Edit"
+                                AutomationProperties.Name="Edit profile"
+                                ToolTip="Edit profile or camera" Click="OnEdit"/>
+                    </Grid>
                 </Grid>
             </Grid>
+
+            <!-- Quiet Privacy Footer -->
+            <Border Grid.Row="3" Background="{StaticResource FooterBg}" CornerRadius="0,0,14,14"
+                    BorderBrush="{StaticResource Rule}" BorderThickness="0,1,0,0" Padding="14,0">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock FontFamily="{StaticResource Symbols}" Text="&#xE72E;"
+                                   Style="{StaticResource Caption}" Margin="0,0,5,0"/>
+                        <TextBlock Text="On-device only · Video never saved" Style="{StaticResource Caption}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="Footer" Style="{StaticResource Caption}" HorizontalAlignment="Right"
+                               VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
         </Grid>
-    </Viewbox>
+    </Border>
 </Window>
