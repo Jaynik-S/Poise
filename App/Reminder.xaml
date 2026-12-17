@@ -1,23 +1,27 @@
 <Window x:Class="Poise.Reminder"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="340" Height="106" Background="Transparent" WindowStyle="None" AllowsTransparency="True"
-        ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True" Title="Poise reminder">
-    <Border CornerRadius="15" Background="#17243C" Padding="18,14" BorderBrush="#40506A" BorderThickness="1">
+        Width="336" Height="94" Background="Transparent" WindowStyle="None" AllowsTransparency="True"
+        ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True" Title="Poise reminder"
+        FontFamily="Segoe UI Variable Text, Segoe UI" TextOptions.TextFormattingMode="Display">
+    <Border CornerRadius="13" Background="{StaticResource Surface}" Padding="14,12"
+            BorderBrush="{StaticResource RuleStrong}" BorderThickness="1">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="50"/>
-                <ColumnDefinition/>
-                <ColumnDefinition Width="25"/>
+                <ColumnDefinition Width="42"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="26"/>
             </Grid.ColumnDefinitions>
-            <Image Source="{StaticResource PoiseMark}" Width="36" Height="36" HorizontalAlignment="Left"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock x:Name="Heading" Foreground="White" FontSize="15" FontWeight="SemiBold"/>
-                <TextBlock x:Name="Detail" Margin="0,5,0,0" Foreground="#D3DEEF" TextWrapping="Wrap" FontSize="13"/>
+            <Image Source="{StaticResource PoiseMark}" Width="30" Height="30"
+                   HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="2,0,6,0">
+                <TextBlock x:Name="Heading" Foreground="{StaticResource Ink}" FontSize="13.5" FontWeight="SemiBold"/>
+                <TextBlock x:Name="Detail" Margin="0,3,0,0" Foreground="{StaticResource Muted}"
+                           TextWrapping="Wrap" FontSize="12.5"/>
             </StackPanel>
-            <Button Style="{StaticResource IconButton}" Grid.Column="2" FontSize="12" Width="24" Height="24"
-                    VerticalAlignment="Top" Background="Transparent" BorderBrush="Transparent" Foreground="White"
-                    Content="&#xE711;" Click="Dismiss" AutomationProperties.Name="Dismiss reminder"/>
+            <Button Style="{StaticResource GhostIconButton}" Grid.Column="2" FontSize="11" Width="24" Height="24"
+                    VerticalAlignment="Top" Content="&#xE711;" Click="Dismiss"
+                    AutomationProperties.Name="Dismiss reminder"/>
         </Grid>
     </Border>
 </Window>

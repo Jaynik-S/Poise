@@ -19,7 +19,7 @@ internal static class UiChecks
                 RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 #pragma warning disable WPF0001
-                app.ThemeMode = ThemeMode.Light;
+                app.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
                 app.Resources = new ResourceDictionary { Source = new Uri("/Poise;component/Styles.xaml", UriKind.Relative) };
                 app.Startup += async (_, _) =>
