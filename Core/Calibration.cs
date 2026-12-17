@@ -1,4 +1,4 @@
-namespace Plumb;
+namespace Poise;
 
 public sealed class Calibration(double start)
 {

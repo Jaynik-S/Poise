@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Plumb;
+namespace Poise;
 
 public sealed class Profile
 {

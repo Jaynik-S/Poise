@@ -1,4 +1,4 @@
-namespace Plumb;
+namespace Poise;
 
 public sealed record Reading(int Score, bool Below, double SecondsLeft, bool Notify, string Cue);
 

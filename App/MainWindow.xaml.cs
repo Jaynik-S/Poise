@@ -4,7 +4,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-namespace Plumb;
+namespace Poise;
 
 public partial class MainWindow : Window
 {
@@ -38,15 +38,15 @@ public partial class MainWindow : Window
     internal void Start()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Plumb", null, (_, _) => Restore());
+        menu.Items.Add("Open Poise", null, (_, _) => Restore());
         trayPause.Click += (_, _) => TogglePause();
         menu.Items.Add(trayPause);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Quit Plumb", null, async (_, _) => await QuitAsync());
+        menu.Items.Add("Quit Poise", null, async (_, _) => await QuitAsync());
         tray.ContextMenuStrip = menu;
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Restore(); };
-        tray.Text = "Plumb";
+        tray.Text = "Poise";
         tray.Visible = true;
         SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemEvents.PowerModeChanged += OnPower;
@@ -153,7 +153,7 @@ public partial class MainWindow : Window
         Saved.Text = Profile.Calibrated is { } date
             ? $"Baseline saved {date.LocalDateTime:MMM d 'at' h:mm tt}" : "No baseline saved";
         Footer.Text = Profile.Baseline == null ? "Capture a baseline to monitor in the tray."
-            : "Close this window to keep Plumb in the tray.";
+            : "Close this window to keep Poise in the tray.";
         CaptureLabel.Text = Profile.Baseline == null ? "Capture baseline" : "Recalibrate";
         CaptureGlyph.Text = "\uE722";
     }
@@ -208,7 +208,7 @@ public partial class MainWindow : Window
         if (Profile.Sound) System.Media.SystemSounds.Asterisk.Play();
         if (!Profile.Notification) return;
         reminder?.Close();
-        reminder = new Reminder(test ? "Plumb · Test alert" : "Plumb · Posture check", cue);
+        reminder = new Reminder(test ? "Poise · Test alert" : "Poise · Gentle check", cue);
         reminder.Closed += (_, _) => reminder = null;
         reminder.Show();
     }
@@ -292,7 +292,7 @@ public partial class MainWindow : Window
 
     private void TrayStatus(string text)
     {
-        var tip = $"Plumb · {text} · {Profile.Name}";
+        var tip = $"Poise · {text} · {Profile.Name}";
         if (tray.Text != tip) tray.Text = tip;
     }
 

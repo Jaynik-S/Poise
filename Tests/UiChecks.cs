@@ -1,4 +1,4 @@
-using Plumb;
+using Poise;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -21,7 +21,7 @@ internal static class UiChecks
 #pragma warning disable WPF0001
                 app.ThemeMode = ThemeMode.Light;
 #pragma warning restore WPF0001
-                app.Resources = new ResourceDictionary { Source = new Uri("/Plumb;component/Styles.xaml", UriKind.Relative) };
+                app.Resources = new ResourceDictionary { Source = new Uri("/Poise;component/Styles.xaml", UriKind.Relative) };
                 app.Startup += async (_, _) =>
                 {
                     try { await Exercise(app, photo, pixels, webcam, screenshots); }
@@ -40,7 +40,7 @@ internal static class UiChecks
 
     private static async Task Exercise(Application app, Pose photo, byte[] pixels, bool webcam, bool screenshots)
     {
-        string folder = Directory.CreateTempSubdirectory("PlumbUI").FullName;
+        string folder = Directory.CreateTempSubdirectory("PoiseUI").FullName;
         string path = Path.Join(folder, "test.json");
         var prefs = new Preferences();
         prefs.Current.Camera = new("sample", "Test camera");

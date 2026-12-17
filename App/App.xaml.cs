@@ -1,8 +1,8 @@
-namespace Plumb;
+namespace Poise;
 
 public partial class App : Application
 {
-    private readonly EventWaitHandle show = new(false, EventResetMode.AutoReset, @"Local\Plumb.Show");
+    private readonly EventWaitHandle show = new(false, EventResetMode.AutoReset, @"Local\Poise.Show");
     private RegisteredWaitHandle? activation;
     private Mutex? instance;
 
@@ -12,7 +12,7 @@ public partial class App : Application
         // surface for an app intended to spend most of its life in the tray.
         RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         base.OnStartup(e);
-        instance = new Mutex(true, @"Local\Plumb.Posture", out bool first);
+        instance = new Mutex(true, @"Local\Poise.Posture", out bool first);
         if (!first)
         {
             show.Set();
@@ -20,7 +20,18 @@ public partial class App : Application
             return;
         }
 
-        string path = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Plumb", "profiles.json");
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string path = Path.Join(localAppData, "Poise", "profiles.json");
+        string legacyPath = Path.Join(localAppData, "Plumb", "profiles.json");
+        if (!File.Exists(path) && File.Exists(legacyPath))
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.Copy(legacyPath, path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
         try
         {
             Preferences prefs;
@@ -29,7 +40,7 @@ public partial class App : Application
             {
                 string backup = path + $".{DateTime.Now:yyyyMMddHHmmss}.bak";
                 File.Move(path, backup);
-                MessageBox.Show($"Plumb couldn’t read your settings. Your original file is safe at\n{backup}", "Plumb");
+                MessageBox.Show($"Poise couldn’t read your settings. Your original file is safe at\n{backup}", "Poise");
                 prefs = new();
             }
             var window = new MainWindow(prefs, path);
@@ -41,7 +52,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Plumb could not start", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(ex.Message, "Poise could not start", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }

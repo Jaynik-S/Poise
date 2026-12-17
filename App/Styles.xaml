@@ -7,7 +7,7 @@
     <SolidColorBrush x:Key="Mint" Color="#087962"/>
     <SolidColorBrush x:Key="Amber" Color="#AD530E"/>
     <FontFamily x:Key="Symbols">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-    <DrawingImage x:Key="PlumbMark">
+    <DrawingImage x:Key="PoiseMark">
         <DrawingImage.Drawing>
             <DrawingGroup>
                 <GeometryDrawing Brush="{StaticResource Accent}">

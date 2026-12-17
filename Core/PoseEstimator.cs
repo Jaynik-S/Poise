@@ -1,7 +1,7 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
-namespace Plumb;
+namespace Poise;
 
 // Both axes use frame heights as units, with (0,0) at the top center.
 public readonly record struct Joint(double X, double Y, double Confidence)

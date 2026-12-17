@@ -1,4 +1,4 @@
-namespace Plumb;
+namespace Poise;
 
 // Only these derived measurements are persisted. No pixels or landmark arrays.
 public sealed record Posture(double EyeY, double Span, double Roll, double Pitch, double Turn,

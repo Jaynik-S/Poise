@@ -1,7 +1,7 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
-namespace Plumb;
+namespace Poise;
 
 internal sealed class FaceDetector(SessionOptions options) : IDisposable
 {

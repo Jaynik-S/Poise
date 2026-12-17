@@ -1,6 +1,6 @@
 using System.Windows.Media.Imaging;
 
-namespace Plumb;
+namespace Poise;
 
 public sealed class Preview : FrameworkElement
 {

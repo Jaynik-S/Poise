@@ -29,7 +29,7 @@
           "Microsoft.ML.OnnxRuntime": "[1.26.0, )"
         }
       },
-      "plumb": {
+      "poise": {
         "type": "Project",
         "dependencies": {
           "Core": "[1.0.0, )"

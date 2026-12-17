@@ -1,4 +1,4 @@
-using Plumb;
+using Poise;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Media;
@@ -116,7 +116,7 @@ static void TestAlerts()
 
 static void TestProfiles()
 {
-    var folder = Directory.CreateTempSubdirectory("PlumbTests").FullName;
+    var folder = Directory.CreateTempSubdirectory("PoiseTests").FullName;
     string path = Path.Join(folder, "settings.json");
     try
     {

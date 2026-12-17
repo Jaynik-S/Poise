@@ -1,4 +1,4 @@
-namespace Plumb;
+namespace Poise;
 
 public partial class ProfileDialog : Window
 {

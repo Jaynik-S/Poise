@@ -1,6 +1,6 @@
 using System.Windows.Threading;
 
-namespace Plumb;
+namespace Poise;
 
 public partial class Reminder : Window
 {
