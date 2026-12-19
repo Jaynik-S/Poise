@@ -64,8 +64,35 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             ToTray();
+            return;
+        }
+
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        if (IsTextInput(e.OriginalSource) || IsTextInput(Keyboard.FocusedElement)) return;
+
+        switch (e.Key)
+        {
+            case Key.P:
+                e.Handled = true;
+                TogglePause();
+                break;
+            case Key.D1 or Key.NumPad1:
+                e.Handled = true;
+                TabMonitor.IsChecked = true;
+                break;
+            case Key.D2 or Key.NumPad2:
+                e.Handled = true;
+                TabAlerts.IsChecked = true;
+                break;
+            case Key.D3 or Key.NumPad3:
+                e.Handled = true;
+                TabDesks.IsChecked = true;
+                break;
         }
     }
+
+    private static bool IsTextInput(object? element) =>
+        element is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox;
 
     private void OnTabChanged(object sender, RoutedEventArgs e)
     {
@@ -106,12 +133,39 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() => { sleeping = e.Mode == PowerModes.Suspend; Restart(); });
     }
 
+    internal static bool IsRectVisible(Rect windowRect, Rect virtualScreen, double minVisible = 60)
+    {
+        if (windowRect.IsEmpty || virtualScreen.IsEmpty
+            || double.IsNaN(windowRect.Left) || double.IsNaN(windowRect.Top)
+            || double.IsNaN(windowRect.Width) || double.IsNaN(windowRect.Height)
+            || windowRect.Width <= 0 || windowRect.Height <= 0)
+            return false;
+        var intersection = Rect.Intersect(windowRect, virtualScreen);
+        return !intersection.IsEmpty && intersection.Width >= minVisible && intersection.Height >= minVisible;
+    }
+
     internal void Restore()
     {
         if (closing) return;
         bool wasHidden = !IsVisible;
-        if (WindowStartupLocation != WindowStartupLocation.Manual && !hasCustomPosition)
+        if (hasCustomPosition)
+        {
+            var bounds = new Rect(Left, Top, ActualWidth > 0 ? ActualWidth : Width, ActualHeight > 0 ? ActualHeight : Height);
+            var virtualScreen = new Rect(
+                SystemParameters.VirtualScreenLeft,
+                SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth,
+                SystemParameters.VirtualScreenHeight);
+            if (!IsRectVisible(bounds, virtualScreen))
+            {
+                hasCustomPosition = false;
+                PositionNearTray();
+            }
+        }
+        else if (WindowStartupLocation != WindowStartupLocation.Manual)
+        {
             PositionNearTray();
+        }
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -190,15 +244,22 @@ public partial class MainWindow : Window
         UpdateBaseline();
     }
 
+    internal static string FormatBaseline(DateTimeOffset? calibrated, DateTime today) =>
+        calibrated is { } date
+            ? date.LocalDateTime.Date == today.Date
+                ? $"Baseline {date.LocalDateTime:h:mm tt}"
+                : $"Baseline {date.LocalDateTime:MMM d}"
+            : "No baseline";
+
     private void UpdateBaseline()
     {
         ActiveDesk.Text = Profile.Name;
         CameraName.Text = Profile.Camera?.Name ?? "";
-        Saved.Text = Profile.Calibrated is { } date
-            ? $"Baseline {date.LocalDateTime:h:mm tt}" : "No baseline";
+        Saved.Text = FormatBaseline(Profile.Calibrated, DateTime.Today);
         Footer.Text = Profile.Baseline == null ? "Set a baseline" : "Tray ready";
         CaptureLabel.Text = Profile.Baseline == null ? "Capture baseline" : "Recalibrate";
         CaptureGlyph.Text = "\uE722";
+        UpdateThresholdTick();
         // Refresh desk summaries in Desks tab without retriggering selection change
         binding = true;
         Profiles.ItemsSource = null;
@@ -219,7 +280,11 @@ public partial class MainWindow : Window
 
     private void Edit(bool create)
     {
-        if (new ProfileDialog(prefs, create) { Owner = this }.ShowDialog() == true) ProfileChanged();
+        if (new ProfileDialog(prefs, create) { Owner = this }.ShowDialog() == true)
+        {
+            if (create) TabMonitor.IsChecked = true;
+            ProfileChanged();
+        }
     }
 
     private void ProfileChanged()
@@ -258,7 +323,10 @@ public partial class MainWindow : Window
         if (Profile.Sound) System.Media.SystemSounds.Asterisk.Play();
         if (!Profile.Notification) return;
         reminder?.Close();
-        reminder = new Reminder(test ? "Poise · Test alert" : "Poise · Gentle check", cue);
+        Rect? avoid = IsVisible
+            ? new Rect(Left, Top, ActualWidth > 0 ? ActualWidth : Width, ActualHeight > 0 ? ActualHeight : Height)
+            : null;
+        reminder = new Reminder(test ? "Poise · Test alert" : "Poise · Gentle check", cue, avoid);
         reminder.Closed += (_, _) => reminder = null;
         reminder.Show();
     }
@@ -338,6 +406,7 @@ public partial class MainWindow : Window
         CaptureGlyph.Text = "\uE72C";
         Capture.IsEnabled = true;
         SetMeter(null);
+        UpdateThresholdTick();
         TrayStatus("Camera unavailable");
         retry.Start();
     }
@@ -351,9 +420,29 @@ public partial class MainWindow : Window
     private void OnCapture(object sender, RoutedEventArgs e)
     {
         if (failed) { Restart(); return; }
-        if (calibration != null) { calibration = null; UpdateBaseline(); return; }
+        if (calibration != null)
+        {
+            calibration = null;
+            LiveText.Text = "Live";
+            LiveDot.Fill = (Brush)FindResource("Mint");
+            SetMeter(null);
+            if (Profile.Baseline == null)
+            {
+                SetStatus("Ready to set up", "Well", "Muted");
+                Hint.Text = "Sit in your ideal position, then capture your baseline.";
+            }
+            else
+            {
+                SetStatus("On target", "MintSoft", "Mint");
+                Hint.Text = "Your posture matches this profile.";
+            }
+            UpdateBaseline();
+            return;
+        }
         monitor.Reset();
         calibration = new Calibration(clock.Elapsed.TotalSeconds);
+        UpdateThresholdTick();
+        SetMeter(null);
         CaptureLabel.Text = "Cancel capture";
         CaptureGlyph.Text = "\uE711";
         LiveText.Text = "Calibrating";
@@ -401,6 +490,13 @@ public partial class MainWindow : Window
                 LiveDot.Fill = (Brush)FindResource("Mint");
                 UpdateBaseline();
             }
+            else if (calibration.Settling(now))
+            {
+                SetMeter(null);
+                SetStatus(current == null ? "Face the camera" : "Get ready…", "CalibratingSoft", "Calibrating");
+                Hint.Text = current == null ? "Keep your eyes and chin in view." : "Get ready… hold your ideal sitting posture.";
+                return;
+            }
             else
             {
                 SetMeter((int)(calibration.Progress * 100));
@@ -429,7 +525,7 @@ public partial class MainWindow : Window
             (_, null, _) => ("Move into view", "Well", "Muted", "Keep your face in frame. Shoulders help when visible."),
             (null, _, _) => ("Ready to set up", "Well", "Muted", "Sit in your ideal position, then capture your baseline."),
             (_, _, null) => ("Looking away", "Well", "Muted", "Alerts are on hold until you return to position."),
-            (_, _, { Below: true, SecondsLeft: > 0 }) => ("Below target", "AmberSoft", "Amber", reading.Cue),
+            (_, _, { Below: true, SecondsLeft: > 0 }) => ($"Below target · {(int)Math.Ceiling(reading.SecondsLeft)}s", "AmberSoft", "Amber", reading.Cue),
             (_, _, { Below: true }) => ("Gentle check", "AmberSoft", "Amber", reading.Cue),
             _ => ("On target", "MintSoft", "Mint", "Your posture matches this profile.")
         };
@@ -473,6 +569,7 @@ public partial class MainWindow : Window
 
     private void UpdateThresholdTick()
     {
+        ThresholdTick.Visibility = calibration == null ? Visibility.Visible : Visibility.Collapsed;
         double trackWidth = MeterTrack.ActualWidth;
         if (trackWidth <= 0) return;
         double left = Math.Clamp(Profile.Threshold, 0, 100) / 100.0 * trackWidth - 1;

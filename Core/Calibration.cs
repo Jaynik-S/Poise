@@ -4,11 +4,12 @@ public sealed class Calibration(double start)
 {
     private readonly List<(double Time, Posture Value)> samples = [];
     public double Progress { get; private set; }
+    public bool Settling(double now) => now - start < 1;
     public bool Expired(double now) => now - start > 12;
 
     public Posture? Add(double now, Posture? posture)
     {
-        if (now - start < 1 || Expired(now)) return null;
+        if (Settling(now) || Expired(now)) return null;
         samples.RemoveAll(s => now - s.Time > 3);
         if (posture != null) samples.Add((now, posture));
         double duration = samples.Count == 0 ? 0 : samples[^1].Time - samples[0].Time;
