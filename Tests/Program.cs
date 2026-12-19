@@ -24,6 +24,7 @@ using (var model = new PoseEstimator())
     TestScoring();
     TestAlerts();
     TestProfiles();
+    TestQuickWins();
     var sw = Stopwatch.StartNew();
     for (int i = 0; i < 30; i++) model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
     Console.WriteLine($"Average inference: {sw.Elapsed.TotalMilliseconds / 30:F1} ms");
@@ -83,6 +84,7 @@ static void TestScoring()
     Check(reference.Compare(reference with { ShoulderSlope = 0.22 })?.Score < 75, "shoulder tilt");
     Check(reference.Compare(reference with { Turn = 0.5 }) == null, "looking away");
     var capture = new Calibration(0);
+    Check(capture.Settling(0.5) && !capture.Settling(1.0), "calibration settle window");
     Posture? baseline = null;
     for (int i = 0; i < 20; i++)
         baseline ??= capture.Add(i * 0.2, i == 9 ? head with { EyeY = 0.53 } : reference);
@@ -145,4 +147,47 @@ static void TestProfiles()
         File.Delete(path);
         Directory.Delete(folder);
     }
+}
+
+static void TestQuickWins()
+{
+    var today = new DateTime(2026, 12, 19);
+    var sameDay = new DateTimeOffset(2026, 12, 19, 14, 30, 0, TimeZoneInfo.Local.GetUtcOffset(today));
+    var priorDay = new DateTimeOffset(2026, 12, 18, 14, 30, 0, TimeZoneInfo.Local.GetUtcOffset(today));
+    Check(MainWindow.FormatBaseline(null, today) == "No baseline"
+        && MainWindow.FormatBaseline(sameDay, today) == $"Baseline {sameDay.LocalDateTime:h:mm tt}"
+        && MainWindow.FormatBaseline(priorDay, today) == $"Baseline {priorDay.LocalDateTime:MMM d}",
+        "baseline date formatting");
+
+    var screen = new System.Windows.Rect(0, 0, 1920, 1080);
+    Check(MainWindow.IsRectVisible(new(1500, 500, 364, 474), screen)
+        && !MainWindow.IsRectVisible(new(2500, 100, 364, 474), screen)
+        && !MainWindow.IsRectVisible(new(1890, 500, 364, 474), screen)
+        && !MainWindow.IsRectVisible(new(double.NaN, 0, 364, 474), screen),
+        "virtual screen visibility check");
+
+    var area = new System.Windows.Rect(0, 0, 1920, 1032);
+    var defaultPos = Reminder.ComputePosition(area, 336, 94, null);
+    Check(defaultPos == new System.Windows.Point(1920 - 336 - 18, 1032 - 94 - 18), "reminder default bottom-right position");
+    var mainAtTray = new System.Windows.Rect(1920 - 364 - 16, 1032 - 474 - 16, 364, 474);
+    var abovePos = Reminder.ComputePosition(area, 336, 94, mainAtTray);
+    var aboveRect = new System.Windows.Rect(abovePos, new System.Windows.Size(336, 94));
+    Check(!aboveRect.IntersectsWith(mainAtTray) && abovePos.Y == mainAtTray.Top - 94 - 12, "reminder placed above overlapping window");
+    var shortArea = new System.Windows.Rect(0, 0, 1280, 520);
+    var tallMain = new System.Windows.Rect(1280 - 364 - 16, 30, 364, 474);
+    var leftPos = Reminder.ComputePosition(shortArea, 336, 94, tallMain);
+    var leftRect = new System.Windows.Rect(leftPos, new System.Windows.Size(336, 94));
+    Check(!leftRect.IntersectsWith(tallMain) && leftPos.X == tallMain.Left - 336 - 12, "reminder placed left when no room above");
+
+    var camA = new CameraDevice("cam-a", "Desk Cam");
+    var camB = new CameraDevice("cam-b", "Laptop Cam");
+    var (editOpts, editSel) = ProfileDialog.BuildCameraOptions([camB], camA, isEditing: true);
+    Check(editOpts.Length == 2 && editSel is { Disconnected: true, Name: "Desk Cam (disconnected)" } && editSel.Device == camA,
+        "disconnected saved camera preserved for desk edit");
+    var (connOpts, connSel) = ProfileDialog.BuildCameraOptions([camA, camB], camA, isEditing: true);
+    Check(connOpts.Length == 2 && connSel is { Disconnected: false } && connSel.Device == camA,
+        "connected saved camera selected directly");
+    var (newOpts, newSel) = ProfileDialog.BuildCameraOptions([camB], camA, isEditing: false);
+    Check(newOpts.Length == 1 && newSel is { Disconnected: false } && newSel.Device == camB,
+        "new desk omits disconnected placeholder");
 }
