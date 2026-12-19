@@ -1,6 +1,6 @@
 using System.Windows.Threading;
 
-namespace Plumb;
+namespace Poise;
 
 // A single worker owns a camera and model. Waiting for the UI before reusing
 // the buffers bounds the queue to one frame, even when the UI is busy.

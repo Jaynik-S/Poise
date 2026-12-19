@@ -6,23 +6,23 @@ $env:DOTNET_NOLOGO = '1'
 Push-Location $PSScriptRoot
 try {
     $sdk = if (Test-Path .tools/dotnet/dotnet.exe) { (Resolve-Path .tools/dotnet/dotnet.exe).Path } else { 'dotnet.exe' }
-    function Invoke-PlumbDotnet {
+    function Invoke-PoiseDotnet {
         & $sdk @args
         if ($LASTEXITCODE -ne 0) { throw "dotnet $($args[0]) failed with exit code $LASTEXITCODE" }
     }
 
-    Invoke-PlumbDotnet restore Plumb.slnx --locked-mode
-    Invoke-PlumbDotnet build Plumb.slnx --no-restore -c Release
+    Invoke-PoiseDotnet restore Poise.slnx --locked-mode
+    Invoke-PoiseDotnet build Poise.slnx --no-restore -c Release
     $checks = @('--ui')
     if ($CameraTests) { $checks += '--camera' }
-    Invoke-PlumbDotnet run --project Tests --no-build -c Release -- @checks
+    Invoke-PoiseDotnet run --project Tests --no-build -c Release -- @checks
 
-    $out = Join-Path $PSScriptRoot 'dist/Plumb'
-    Invoke-PlumbDotnet publish App -c Release -r win-arm64 --self-contained true -o $out '-p:RestoreLockedMode=true' '-p:DebugType=None' '-p:DebugSymbols=false'
+    $out = Join-Path $PSScriptRoot 'dist/Poise'
+    Invoke-PoiseDotnet publish App -c Release -r win-arm64 --self-contained true -o $out '-p:RestoreLockedMode=true' '-p:DebugType=None' '-p:DebugSymbols=false'
     Copy-Item README.md -Destination $out
 
     $assets = Get-Content App/obj/project.assets.json -Raw | ConvertFrom-Json
-    $config = Get-Content "$out/Plumb.runtimeconfig.json" -Raw | ConvertFrom-Json
+    $config = Get-Content "$out/Poise.runtimeconfig.json" -Raw | ConvertFrom-Json
     foreach ($framework in $config.runtimeOptions.includedFrameworks) {
         $id = $framework.name.ToLowerInvariant() + '.runtime.win-arm64'
         foreach ($root in $assets.packageFolders.PSObject.Properties.Name) {
@@ -35,12 +35,12 @@ try {
         }
     }
 
-    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut("$PSScriptRoot\dist\Plumb.lnk")
-    $shortcut.TargetPath = "$out\Plumb.exe"
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut("$PSScriptRoot\dist\Poise.lnk")
+    $shortcut.TargetPath = "$out\Poise.exe"
     $shortcut.WorkingDirectory = $out
     $shortcut.Save()
-    Compress-Archive -LiteralPath $out -DestinationPath dist/Plumb-win-arm64.zip -Force
-    Write-Host "Ready to run $out\Plumb.exe"
+    Compress-Archive -LiteralPath $out -DestinationPath dist/Poise-win-arm64.zip -Force
+    Write-Host "Ready to run $out\Poise.exe"
 }
 finally {
     Pop-Location

@@ -6,7 +6,7 @@ using Windows.Media.Capture;
 using Windows.Media.Capture.Frames;
 using Windows.Media.MediaProperties;
 
-namespace Plumb;
+namespace Poise;
 
 public sealed record CameraDevice(string Id, string Name)
 {

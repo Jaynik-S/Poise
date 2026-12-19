@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Plumb;
+namespace Poise;
 
 public sealed class Profile
 {
@@ -13,6 +13,19 @@ public sealed class Profile
     public int Grace { get; set; } = 8;
     public bool Notification { get; set; } = true;
     public bool Sound { get; set; }
+
+    [JsonIgnore]
+    public string Summary
+    {
+        get
+        {
+            string cam = string.IsNullOrWhiteSpace(Camera?.Name) ? "Default camera" : Camera.Name;
+            string cal = Calibrated is { } date
+                ? $"Saved {date.LocalDateTime:MMM d, h:mm tt}"
+                : "No baseline";
+            return $"{cam} · {cal}";
+        }
+    }
 }
 
 public sealed class Preferences

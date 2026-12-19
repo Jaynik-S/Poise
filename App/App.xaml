@@ -1,7 +1,7 @@
-<Application x:Class="Plumb.App"
+<Application x:Class="Poise.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    ThemeMode="Light" ShutdownMode="OnExplicitShutdown">
+    ThemeMode="Dark" ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <ResourceDictionary Source="Styles.xaml"/>
     </Application.Resources>

@@ -1,10 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-namespace Plumb;
+namespace Poise;
 
 public partial class MainWindow : Window
 {
@@ -20,8 +21,9 @@ public partial class MainWindow : Window
     private Profile Profile => prefs.Current;
     private Calibration? calibration;
     private Reminder? reminder;
-    private bool binding = true, started, closing, locked, sleeping, failed, live;
+    private bool binding = true, started, closing, locked, sleeping, failed, live, hasCustomPosition;
     private double retryHintUntil;
+    private int? lastMeterValue;
 
     internal MainWindow(Preferences preferences, string path)
     {
@@ -32,21 +34,59 @@ public partial class MainWindow : Window
         saveTimer.Tick += (_, _) => Save();
         retry.Tick += (_, _) => Restart();
         BindProfile();
+        Loaded += (_, _) =>
+        {
+            if (WindowStartupLocation != WindowStartupLocation.Manual && !hasCustomPosition)
+                PositionNearTray();
+            UpdateThresholdTick();
+            UpdateMeterWidth();
+        };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) ToTray(); };
+    }
+
+    private void PositionNearTray()
+    {
+        var area = SystemParameters.WorkArea;
+        Left = area.Right - Width - 16;
+        Top = area.Bottom - Height - 16;
+    }
+
+    private void OnHeaderDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        hasCustomPosition = true;
+        DragMove();
+    }
+
+    private void OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            ToTray();
+        }
+    }
+
+    private void OnTabChanged(object sender, RoutedEventArgs e)
+    {
+        if (MonitorPane == null || AlertsPane == null || DesksPane == null) return;
+        MonitorPane.Visibility = TabMonitor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        AlertsPane.Visibility = TabAlerts.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        DesksPane.Visibility = TabDesks.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
     internal void Start()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Plumb", null, (_, _) => Restore());
+        menu.Items.Add("Open Poise", null, (_, _) => Restore());
         trayPause.Click += (_, _) => TogglePause();
         menu.Items.Add(trayPause);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Quit Plumb", null, async (_, _) => await QuitAsync());
+        menu.Items.Add("Quit Poise", null, async (_, _) => await QuitAsync());
         tray.ContextMenuStrip = menu;
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Restore(); };
-        tray.Text = "Plumb";
+        tray.Text = "Poise";
         tray.Visible = true;
         SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemEvents.PowerModeChanged += OnPower;
@@ -70,6 +110,8 @@ public partial class MainWindow : Window
     {
         if (closing) return;
         bool wasHidden = !IsVisible;
+        if (WindowStartupLocation != WindowStartupLocation.Manual && !hasCustomPosition)
+            PositionNearTray();
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -127,7 +169,7 @@ public partial class MainWindow : Window
         try { prefs.Save(settingsPath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Footer.Text = "Can’t save settings. Check folder access.";
+            Footer.Text = "Can’t save settings";
             Footer.ToolTip = ex.Message;
         }
     }
@@ -138,6 +180,7 @@ public partial class MainWindow : Window
         Profiles.ItemsSource = null;
         Profiles.ItemsSource = prefs.Profiles;
         Profiles.SelectedIndex = prefs.ActiveIndex;
+        ActiveDesk.Text = Profile.Name;
         Threshold.Value = Profile.Threshold;
         Grace.Value = Profile.Grace;
         Notify.IsChecked = Profile.Notification;
@@ -149,13 +192,19 @@ public partial class MainWindow : Window
 
     private void UpdateBaseline()
     {
+        ActiveDesk.Text = Profile.Name;
         CameraName.Text = Profile.Camera?.Name ?? "";
         Saved.Text = Profile.Calibrated is { } date
-            ? $"Baseline saved {date.LocalDateTime:MMM d 'at' h:mm tt}" : "No baseline saved";
-        Footer.Text = Profile.Baseline == null ? "Capture a baseline to monitor in the tray."
-            : "Close this window to keep Plumb in the tray.";
+            ? $"Baseline {date.LocalDateTime:h:mm tt}" : "No baseline";
+        Footer.Text = Profile.Baseline == null ? "Set a baseline" : "Tray ready";
         CaptureLabel.Text = Profile.Baseline == null ? "Capture baseline" : "Recalibrate";
         CaptureGlyph.Text = "\uE722";
+        // Refresh desk summaries in Desks tab without retriggering selection change
+        binding = true;
+        Profiles.ItemsSource = null;
+        Profiles.ItemsSource = prefs.Profiles;
+        Profiles.SelectedIndex = prefs.ActiveIndex;
+        binding = false;
     }
 
     private void OnSwitch(object sender, SelectionChangedEventArgs e)
@@ -199,6 +248,7 @@ public partial class MainWindow : Window
         GraceValue.Text = $"{Profile.Grace} sec";
         TestAlert.IsEnabled = Profile.Notification || Profile.Sound;
         ReminderNote.Text = TestAlert.IsEnabled ? "At most one reminder per minute." : "Reminders are off. Scores still update.";
+        UpdateThresholdTick();
     }
 
     private void OnTest(object sender, RoutedEventArgs e) => Alert("This is how a posture reminder looks.", true);
@@ -208,7 +258,7 @@ public partial class MainWindow : Window
         if (Profile.Sound) System.Media.SystemSounds.Asterisk.Play();
         if (!Profile.Notification) return;
         reminder?.Close();
-        reminder = new Reminder(test ? "Plumb · Test alert" : "Plumb · Posture check", cue);
+        reminder = new Reminder(test ? "Poise · Test alert" : "Poise · Gentle check", cue);
         reminder.Closed += (_, _) => reminder = null;
         reminder.Show();
     }
@@ -233,28 +283,30 @@ public partial class MainWindow : Window
         live = failed = false;
         UpdateBaseline();
         Video.Clear();
-        Coverage.Text = "";
+        SetCoverage("");
         PauseText.Text = prefs.Paused ? "Resume" : "Pause";
         PauseGlyph.Text = prefs.Paused ? "\uE768" : "\uE769";
         Pause.ToolTip = prefs.Paused ? "Resume camera monitoring" : "Pause monitoring and release the camera";
         trayPause.Text = prefs.Paused ? "Resume monitoring" : "Pause monitoring";
         Capture.IsEnabled = false;
         Placeholder.Visibility = Visibility.Visible;
-        LiveDot.Fill = Brushes.LightGray;
-        SetGauge(null);
+        LiveDot.Fill = (Brush)FindResource("Subtle");
+        SetMeter(null);
         if (prefs.Paused || locked || sleeping || (!IsVisible && Profile.Baseline == null))
         {
             _ = feed.Stop();
-            VideoMessage.Text = "Camera off";
+            VideoMessage.Text = "Camera released";
             VideoGlyph.Text = "\uE769";
-            LiveText.Text = Status.Text = "Paused";
+            LiveText.Text = "Paused";
+            SetStatus("Paused", "Well", "Muted");
             Hint.Text = "Resume when you’re ready to continue.";
             TrayStatus(prefs.Paused ? "Paused" : "Inactive");
             return;
         }
         VideoMessage.Text = "Starting camera…";
         VideoGlyph.Text = "\uE714";
-        LiveText.Text = Status.Text = "Starting";
+        LiveText.Text = "Starting";
+        SetStatus("Starting", "Well", "Muted");
         Hint.Text = "Getting your camera ready.";
         TrayStatus("Starting");
         feed.Preview = IsVisible;
@@ -272,27 +324,27 @@ public partial class MainWindow : Window
         calibration = null;
         monitor.Reset();
         Video.Clear();
-        Coverage.Text = "";
+        SetCoverage("");
         Placeholder.Visibility = Visibility.Visible;
         VideoMessage.Text = "Camera unavailable";
         VideoGlyph.Text = "\uE7BA";
-        LiveDot.Fill = Brushes.Orange;
+        LiveDot.Fill = (Brush)FindResource("Amber");
         LiveText.Text = "Offline";
-        Status.Text = "Can’t start";
+        SetStatus("Can’t start", "AmberSoft", "Amber");
         Hint.Text = ex is UnauthorizedAccessException ? "Allow desktop camera access in Windows privacy settings."
-            : "Check your camera or select another in Edit profile.";
+            : "Check your camera or select another in Desks.";
         Hint.ToolTip = ex.Message;
         CaptureLabel.Text = "Retry camera";
         CaptureGlyph.Text = "\uE72C";
         Capture.IsEnabled = true;
-        SetGauge(null);
+        SetMeter(null);
         TrayStatus("Camera unavailable");
         retry.Start();
     }
 
     private void TrayStatus(string text)
     {
-        var tip = $"Plumb · {text} · {Profile.Name}";
+        var tip = $"Poise · {text} · {Profile.Name}";
         if (tray.Text != tip) tray.Text = tip;
     }
 
@@ -304,7 +356,9 @@ public partial class MainWindow : Window
         calibration = new Calibration(clock.Elapsed.TotalSeconds);
         CaptureLabel.Text = "Cancel capture";
         CaptureGlyph.Text = "\uE711";
-        Status.Text = "Sit comfortably";
+        LiveText.Text = "Calibrating";
+        LiveDot.Fill = (Brush)FindResource("Calibrating");
+        SetStatus("Sit comfortably", "CalibratingSoft", "Calibrating");
         Hint.Text = "Hold your ideal posture for a few seconds.";
     }
 
@@ -315,18 +369,18 @@ public partial class MainWindow : Window
             live = true;
             Placeholder.Visibility = Visibility.Collapsed;
             LiveText.Text = "Live";
-            LiveDot.Fill = Brushes.Aquamarine;
+            LiveDot.Fill = (Brush)FindResource("Mint");
             Capture.IsEnabled = true;
             Hint.ToolTip = null;
         }
         var current = Posture.Measure(pose);
-        if (IsVisible)
-        {
-            Video.Update(pixels, width, height, pose);
-            Coverage.Text = current?.Coverage ?? "Waiting for face";
-        }
         if (calibration != null)
         {
+            if (IsVisible)
+            {
+                Video.Update(pixels, width, height, pose, below: false, calibrating: true);
+                SetCoverage(current?.Coverage ?? "Waiting for face");
+            }
             var baseline = calibration.Add(now, current);
             if (baseline != null)
             {
@@ -334,6 +388,8 @@ public partial class MainWindow : Window
                 Profile.Calibrated = DateTimeOffset.Now;
                 retryHintUntil = 0;
                 calibration = null;
+                LiveText.Text = "Live";
+                LiveDot.Fill = (Brush)FindResource("Mint");
                 UpdateBaseline();
                 Save();
             }
@@ -341,49 +397,85 @@ public partial class MainWindow : Window
             {
                 calibration = null;
                 retryHintUntil = now + 5;
+                LiveText.Text = "Live";
+                LiveDot.Fill = (Brush)FindResource("Mint");
                 UpdateBaseline();
             }
             else
             {
-                SetGauge((int)(calibration.Progress * 100));
-                Status.Text = current == null ? "Face the camera" : "Hold steady";
+                SetMeter((int)(calibration.Progress * 100));
+                SetStatus(current == null ? "Face the camera" : "Hold steady", "CalibratingSoft", "Calibrating");
                 Hint.Text = current == null ? "Keep your eyes and chin in view." : "Capturing your ideal sitting posture…";
                 return;
             }
         }
+
         var match = current == null ? null : Profile.Baseline?.Compare(current);
         if (current != null && match == null) monitor.Reset();
         var reading = monitor.Update(now, match, Profile.Threshold, Profile.Grace);
         if (reading?.Notify == true) Alert(reading.Cue);
         TrayStatus(reading != null ? $"{reading.Score}% match" : Profile.Baseline == null ? "Set a baseline" : "Waiting for posture");
         if (!IsVisible) return;
-        SetGauge(reading?.Score, reading?.Below == true);
-        (Status.Text, Hint.Text) = (Profile.Baseline, current, reading) switch
+
+        bool low = reading?.Below == true;
+        Video.Update(pixels, width, height, pose, below: low, calibrating: false);
+        SetCoverage(current?.Coverage ?? "Waiting for face");
+        LiveDot.Fill = (Brush)FindResource(low ? "Amber" : "Mint");
+        SetMeter(reading?.Score, low);
+
+        (string label, string bgKey, string fgKey, string hint) = (Profile.Baseline, current, reading) switch
         {
-            _ when now < retryHintUntil => ("Try again", "No steady pose found. Keep your face still and well lit."),
-            (_, null, _) => ("Move into view", "Keep your face in frame. Shoulders help when visible."),
-            (null, _, _) => ("Ready to set up", "Sit in your ideal position, then capture your baseline."),
-            (_, _, null) => ("Looking away", "Alerts are on hold until you return to position."),
-            (_, _, { Below: true, SecondsLeft: > 0 }) => ("Below target", reading.Cue),
-            (_, _, { Below: true }) => ("Posture check", reading.Cue),
-            _ => ("On target", "Your posture matches this profile.")
+            _ when now < retryHintUntil => ("Try again", "AmberSoft", "Amber", "No steady pose found. Keep your face still and well lit."),
+            (_, null, _) => ("Move into view", "Well", "Muted", "Keep your face in frame. Shoulders help when visible."),
+            (null, _, _) => ("Ready to set up", "Well", "Muted", "Sit in your ideal position, then capture your baseline."),
+            (_, _, null) => ("Looking away", "Well", "Muted", "Alerts are on hold until you return to position."),
+            (_, _, { Below: true, SecondsLeft: > 0 }) => ("Below target", "AmberSoft", "Amber", reading.Cue),
+            (_, _, { Below: true }) => ("Gentle check", "AmberSoft", "Amber", reading.Cue),
+            _ => ("On target", "MintSoft", "Mint", "Your posture matches this profile.")
         };
+        SetStatus(label, bgKey, fgKey);
+        Hint.Text = hint;
     }
 
-    private void SetGauge(int? value, bool low = false)
+    private void SetStatus(string label, string bgKey, string fgKey)
     {
+        Status.Text = label;
+        StatusBadge.Background = (Brush)FindResource(bgKey);
+        Status.Foreground = (Brush)FindResource(fgKey);
+    }
+
+    private void SetCoverage(string text)
+    {
+        Coverage.Text = text;
+        CoveragePill.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SetMeter(int? value, bool low = false)
+    {
+        lastMeterValue = value;
         Score.Text = value == null ? "—" : $"{value}%";
-        Gauge.Stroke = (Brush)FindResource(low ? "Amber" : calibration == null ? "Mint" : "Accent");
-        if (value is null or 0) { Gauge.Data = null; return; }
-        var angle = Math.Min(99.99, value.Value) * Math.PI / 50;
-        var end = new Point(52 + 48 * Math.Sin(angle), 52 - 48 * Math.Cos(angle));
-        var curve = new StreamGeometry();
-        using (var g = curve.Open())
-        {
-            g.BeginFigure(new Point(52, 4), false, false);
-            g.ArcTo(end, new Size(48, 48), 0, value > 50, SweepDirection.Clockwise, true, false);
-        }
-        curve.Freeze();
-        Gauge.Data = curve;
+        MeterFill.Background = (Brush)FindResource(low ? "Amber" : calibration == null ? "Mint" : "Calibrating");
+        UpdateMeterWidth();
+    }
+
+    private void OnMeterResized(object sender, SizeChangedEventArgs e)
+    {
+        UpdateThresholdTick();
+        UpdateMeterWidth();
+    }
+
+    private void UpdateMeterWidth()
+    {
+        double trackWidth = MeterTrack.ActualWidth;
+        if (trackWidth <= 0) return;
+        MeterFill.Width = lastMeterValue is int v ? Math.Clamp(v, 0, 100) / 100.0 * trackWidth : 0;
+    }
+
+    private void UpdateThresholdTick()
+    {
+        double trackWidth = MeterTrack.ActualWidth;
+        if (trackWidth <= 0) return;
+        double left = Math.Clamp(Profile.Threshold, 0, 100) / 100.0 * trackWidth - 1;
+        ThresholdTick.Margin = new Thickness(Math.Max(0, left), 0, 0, 0);
     }
 }

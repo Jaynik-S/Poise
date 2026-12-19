@@ -1,6 +1,6 @@
 <Solution>
   <Folder Name="/App/">
-    <Project Path="App/Plumb.csproj" />
+    <Project Path="App/Poise.csproj" />
   </Folder>
   <Project Path="Core/Core.csproj" />
   <Project Path="Tests/Tests.csproj" />

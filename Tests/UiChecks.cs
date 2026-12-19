@@ -1,4 +1,4 @@
-using Plumb;
+using Poise;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -19,9 +19,9 @@ internal static class UiChecks
                 RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 #pragma warning disable WPF0001
-                app.ThemeMode = ThemeMode.Light;
+                app.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
-                app.Resources = new ResourceDictionary { Source = new Uri("/Plumb;component/Styles.xaml", UriKind.Relative) };
+                app.Resources = new ResourceDictionary { Source = new Uri("/Poise;component/Styles.xaml", UriKind.Relative) };
                 app.Startup += async (_, _) =>
                 {
                     try { await Exercise(app, photo, pixels, webcam, screenshots); }
@@ -40,7 +40,7 @@ internal static class UiChecks
 
     private static async Task Exercise(Application app, Pose photo, byte[] pixels, bool webcam, bool screenshots)
     {
-        string folder = Directory.CreateTempSubdirectory("PlumbUI").FullName;
+        string folder = Directory.CreateTempSubdirectory("PoiseUI").FullName;
         string path = Path.Join(folder, "test.json");
         var prefs = new Preferences();
         prefs.Current.Camera = new("sample", "Test camera");
@@ -61,9 +61,19 @@ internal static class UiChecks
             for (int i = 0; i < 25; i++) window.ProcessFrame(1 + 0.2 * i, photo, pixels, 512, 512);
             Check(Preferences.Load(path).Current.Baseline != null && window.Score.Text == "100%", "capture, store and display match");
             if (screenshots) Snapshot(window, "dashboard");
+            window.TabAlerts.IsChecked = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Check(window.AlertsPane.Visibility == Visibility.Visible && window.MonitorPane.Visibility == Visibility.Collapsed, "switch to alerts tab");
             window.Grace.Value = 3;
             window.Threshold.Value = 80;
             Check(prefs.Current.Grace == 3 && prefs.Current.Threshold == 80, "edit sensitivity");
+            if (screenshots) Snapshot(window, "alerts");
+            window.TabDesks.IsChecked = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Check(window.DesksPane.Visibility == Visibility.Visible && window.AlertsPane.Visibility == Visibility.Collapsed, "switch to desks tab");
+            if (screenshots) Snapshot(window, "desks");
+            window.TabMonitor.IsChecked = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             var h = photo.Head;
             static Joint Down(Joint point) => point with { Y = point.Y + 0.10 };
             var dropped = photo with { Head = new(Down(h.RightEye), Down(h.LeftEye), Down(h.Nose), Down(h.RightMouth), Down(h.LeftMouth)) };

@@ -1,4 +1,4 @@
-namespace Plumb;
+namespace Poise;
 
 public partial class ProfileDialog : Window
 {
@@ -10,7 +10,8 @@ public partial class ProfileDialog : Window
         InitializeComponent();
         this.preferences = preferences;
         editing = create ? null : preferences.Current;
-        Title = create ? "New profile" : "Edit profile";
+        Title = create ? "New desk" : "Edit desk";
+        DialogHeading.Text = Title;
         TitleBox.Text = editing?.Name ?? "";
         Delete.Visibility = !create && preferences.Profiles.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         Save.IsEnabled = false;
@@ -30,6 +31,11 @@ public partial class ProfileDialog : Window
             }
             catch (Exception) { Note.Text = "Cannot list cameras. Check Windows camera privacy settings."; }
         };
+    }
+
+    private void OnDrag(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.LeftButton == System.Windows.Input.MouseButtonState.Pressed) DragMove();
     }
 
     private void CameraChanged(object sender, SelectionChangedEventArgs e)
