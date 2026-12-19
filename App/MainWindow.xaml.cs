@@ -187,10 +187,10 @@ public partial class MainWindow : Window
         Sound.IsChecked = Profile.Sound;
         binding = false;
         UpdateRules();
-        UpdateBaseline();
+        UpdateBaseline(refreshProfiles: false);
     }
 
-    private void UpdateBaseline()
+    private void UpdateBaseline(bool refreshProfiles = true)
     {
         ActiveDesk.Text = Profile.Name;
         CameraName.Text = Profile.Camera?.Name ?? "";
@@ -199,10 +199,13 @@ public partial class MainWindow : Window
         Footer.Text = Profile.Baseline == null ? "Set a baseline" : "Tray ready";
         CaptureLabel.Text = Profile.Baseline == null ? "Capture baseline" : "Recalibrate";
         CaptureGlyph.Text = "\uE722";
-        // Refresh desk summaries in Desks tab without retriggering selection change
+        if (refreshProfiles) RefreshProfiles();
+    }
+
+    private void RefreshProfiles()
+    {
         binding = true;
-        Profiles.ItemsSource = null;
-        Profiles.ItemsSource = prefs.Profiles;
+        Profiles.Items.Refresh();
         Profiles.SelectedIndex = prefs.ActiveIndex;
         binding = false;
     }
@@ -313,7 +316,7 @@ public partial class MainWindow : Window
         feed.Start(Profile.Camera, device =>
         {
             CameraName.Text = device.Name;
-            if (Profile.Camera != device) { Profile.Camera = device; Save(); }
+            if (Profile.Camera != device) { Profile.Camera = device; RefreshProfiles(); Save(); }
         }, (pose, pixels, width, height) => ProcessFrame(clock.Elapsed.TotalSeconds, pose, pixels, width, height), CameraError);
     }
 
@@ -456,6 +459,11 @@ public partial class MainWindow : Window
         Score.Text = value == null ? "—" : $"{value}%";
         MeterFill.Background = (Brush)FindResource(low ? "Amber" : calibration == null ? "Mint" : "Calibrating");
         UpdateMeterWidth();
+    }
+
+    private void OnPreviewResized(object sender, SizeChangedEventArgs e)
+    {
+        PreviewClip.Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
     }
 
     private void OnMeterResized(object sender, SizeChangedEventArgs e)
