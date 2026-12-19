@@ -16,16 +16,25 @@ public partial class MainWindow : Window
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly DispatcherTimer snoozeTimer = new();
     private readonly Forms.NotifyIcon tray = new();
     private readonly Forms.ToolStripMenuItem trayPause = new();
+    private readonly Forms.ToolStripMenuItem traySnooze = new("Snooze");
+    private readonly Forms.ToolStripMenuItem trayDesks = new("Desks");
+    private TrayIcons? trayIcons;
     private Profile Profile => prefs.Current;
     private Calibration? calibration;
     private Reminder? reminder;
+    private DateTimeOffset? snoozeUntil;
     private bool binding = true, started, closing, locked, sleeping, failed, live, hasCustomPosition;
     private double retryHintUntil;
     private int? lastMeterValue;
 
     internal Func<bool> IsNotificationSuppressed { get; set; } = UserNotificationState.IsSuppressed;
+    internal bool IsSnoozed => snoozeUntil is { } until && until > DateTimeOffset.Now;
+    internal TrayIconState CurrentTrayIconState { get; private set; }
+    internal Forms.ToolStripMenuItem TraySnoozeMenu => traySnooze;
+    internal Forms.ToolStripMenuItem TrayDesksMenu => trayDesks;
 
     internal MainWindow(Preferences preferences, string path)
     {
@@ -35,6 +44,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         saveTimer.Tick += (_, _) => Save();
         retry.Tick += (_, _) => Restart();
+        snoozeTimer.Tick += (_, _) => OnSnoozeTick();
+        traySnooze.DropDownItems.Add("15 minutes", null, (_, _) => Snooze(TimeSpan.FromMinutes(15)));
+        traySnooze.DropDownItems.Add("30 minutes", null, (_, _) => Snooze(TimeSpan.FromMinutes(30)));
+        traySnooze.DropDownItems.Add("1 hour", null, (_, _) => Snooze(TimeSpan.FromHours(1)));
+        trayDesks.DropDownOpening += (_, _) => UpdateTrayDesks();
         BindProfile();
         Loaded += (_, _) =>
         {
@@ -79,14 +93,18 @@ public partial class MainWindow : Window
 
     internal void Start()
     {
+        trayIcons ??= new TrayIcons();
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open Poise", null, (_, _) => Restore());
         trayPause.Click += (_, _) => TogglePause();
         menu.Items.Add(trayPause);
+        menu.Items.Add(traySnooze);
+        menu.Items.Add(trayDesks);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit Poise", null, async (_, _) => await QuitAsync());
+        UpdateTrayDesks();
         tray.ContextMenuStrip = menu;
-        tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+        SetTrayIcon(TrayIconState.Normal);
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Restore(); };
         tray.Text = "Poise";
         tray.Visible = true;
@@ -149,11 +167,18 @@ public partial class MainWindow : Window
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         SystemEvents.PowerModeChanged -= OnPower;
         retry.Stop();
+        snoozeTimer.Stop();
+        snoozeUntil = null;
         Save();
         reminder?.Close();
         tray.Visible = false;
+        tray.Icon = null;
+        trayIcons?.Dispose();
+        trayIcons = null;
         tray.ContextMenuStrip?.Dispose();
-        tray.Icon?.Dispose();
+        trayPause.Dispose();
+        traySnooze.Dispose();
+        trayDesks.Dispose();
         tray.Dispose();
         Video.Clear();
         return feed.DisposeAsync().AsTask();
@@ -190,6 +215,30 @@ public partial class MainWindow : Window
         binding = false;
         UpdateRules();
         UpdateBaseline();
+        UpdateTrayDesks();
+    }
+
+    private void UpdateTrayDesks()
+    {
+        var old = trayDesks.DropDownItems.Cast<Forms.ToolStripItem>().ToArray();
+        trayDesks.DropDownItems.Clear();
+        foreach (var item in old) item.Dispose();
+
+        for (int i = 0; i < prefs.Profiles.Count; i++)
+        {
+            int index = i;
+            var item = new Forms.ToolStripMenuItem(prefs.Profiles[i].Name)
+            {
+                Checked = i == prefs.ActiveIndex
+            };
+            item.Click += (_, _) =>
+            {
+                if (prefs.ActiveIndex == index) return;
+                prefs.ActiveIndex = index;
+                ProfileChanged();
+            };
+            trayDesks.DropDownItems.Add(item);
+        }
     }
 
     private void UpdateBaseline()
@@ -261,15 +310,90 @@ public partial class MainWindow : Window
         if (Profile.Sound) System.Media.SystemSounds.Asterisk.Play();
         if (!Profile.Notification) return;
         reminder?.Close();
-        reminder = new Reminder(test ? "Poise · Test alert" : "Poise · Gentle check", cue);
+        reminder = new Reminder(
+            test ? "Poise · Test alert" : "Poise · Gentle check",
+            cue,
+            onSnooze: test ? static () => { } : () => Snooze(TimeSpan.FromMinutes(15)));
         reminder.Closed += (_, _) => reminder = null;
         reminder.Show();
     }
 
     private void OnPause(object sender, RoutedEventArgs e) => TogglePause();
 
+    internal void Snooze(TimeSpan duration)
+    {
+        if (closing || duration <= TimeSpan.Zero) return;
+        if (prefs.Paused)
+        {
+            prefs.Paused = false;
+            Save();
+        }
+        snoozeUntil = DateTimeOffset.Now + duration;
+        snoozeTimer.Stop();
+        snoozeTimer.Interval = duration < TimeSpan.FromSeconds(15) ? duration : TimeSpan.FromSeconds(15);
+        snoozeTimer.Start();
+        Restart();
+    }
+
+    internal void CancelSnooze(bool restart = true)
+    {
+        snoozeTimer.Stop();
+        snoozeUntil = null;
+        if (restart && !closing) Restart();
+    }
+
+    private void OnSnoozeTick()
+    {
+        if (closing) return;
+        if (snoozeUntil is not { } until)
+        {
+            snoozeTimer.Stop();
+            return;
+        }
+
+        var remaining = until - DateTimeOffset.Now;
+        if (remaining <= TimeSpan.Zero)
+        {
+            snoozeTimer.Stop();
+            snoozeUntil = null;
+            Restart();
+            return;
+        }
+
+        snoozeTimer.Interval = remaining < TimeSpan.FromSeconds(15) ? remaining : TimeSpan.FromSeconds(15);
+        var left = FormatSnoozeRemaining();
+        Hint.Text = $"Snoozed · {left} left. Monitoring resumes automatically.";
+        TrayStatus($"Snoozed ({left})");
+    }
+
+    private string FormatSnoozeRemaining()
+    {
+        if (snoozeUntil is not { } until) return "0m";
+        var remaining = until - DateTimeOffset.Now;
+        if (remaining <= TimeSpan.Zero) return "<1m";
+        if (remaining.TotalSeconds < 60)
+            return $"{Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))}s";
+        int totalMinutes = (int)Math.Ceiling(remaining.TotalMinutes);
+        if (totalMinutes >= 60)
+        {
+            int hours = totalMinutes / 60;
+            int minutes = totalMinutes % 60;
+            return minutes == 0 ? $"{hours}h" : $"{hours}h {minutes}m";
+        }
+        return $"{totalMinutes}m";
+    }
+
     internal void TogglePause()
     {
+        if (IsSnoozed)
+        {
+            snoozeUntil = null;
+            snoozeTimer.Stop();
+            prefs.Paused = false;
+            Save();
+            Restart();
+            return;
+        }
         prefs.Paused = !prefs.Paused;
         Save();
         Restart();
@@ -287,14 +411,36 @@ public partial class MainWindow : Window
         UpdateBaseline();
         Video.Clear();
         SetCoverage("");
-        PauseText.Text = prefs.Paused ? "Resume" : "Pause";
-        PauseGlyph.Text = prefs.Paused ? "\uE768" : "\uE769";
-        Pause.ToolTip = prefs.Paused ? "Resume camera monitoring" : "Pause monitoring and release the camera";
-        trayPause.Text = prefs.Paused ? "Resume monitoring" : "Pause monitoring";
         Capture.IsEnabled = false;
         Placeholder.Visibility = Visibility.Visible;
         LiveDot.Fill = (Brush)FindResource("Subtle");
         SetMeter(null);
+        if (!IsSnoozed && snoozeUntil != null)
+        {
+            snoozeTimer.Stop();
+            snoozeUntil = null;
+        }
+        if (IsSnoozed)
+        {
+            _ = feed.Stop();
+            PauseText.Text = "Resume";
+            PauseGlyph.Text = "\uE768";
+            Pause.ToolTip = "Resume camera monitoring";
+            trayPause.Text = "Resume monitoring";
+            VideoMessage.Text = "Camera released";
+            VideoGlyph.Text = "\uE769";
+            LiveText.Text = "Snoozed";
+            SetStatus("Snoozed", "Well", "Muted");
+            var left = FormatSnoozeRemaining();
+            Hint.Text = $"Snoozed · {left} left. Monitoring resumes automatically.";
+            TrayStatus($"Snoozed ({left})");
+            SetTrayIcon(TrayIconState.Muted);
+            return;
+        }
+        PauseText.Text = prefs.Paused ? "Resume" : "Pause";
+        PauseGlyph.Text = prefs.Paused ? "\uE768" : "\uE769";
+        Pause.ToolTip = prefs.Paused ? "Resume camera monitoring" : "Pause monitoring and release the camera";
+        trayPause.Text = prefs.Paused ? "Resume monitoring" : "Pause monitoring";
         if (prefs.Paused || locked || sleeping || (!IsVisible && Profile.Baseline == null))
         {
             _ = feed.Stop();
@@ -304,6 +450,7 @@ public partial class MainWindow : Window
             SetStatus("Paused", "Well", "Muted");
             Hint.Text = "Resume when you’re ready to continue.";
             TrayStatus(prefs.Paused ? "Paused" : "Inactive");
+            SetTrayIcon(TrayIconState.Muted);
             return;
         }
         VideoMessage.Text = "Starting camera…";
@@ -312,6 +459,7 @@ public partial class MainWindow : Window
         SetStatus("Starting", "Well", "Muted");
         Hint.Text = "Getting your camera ready.";
         TrayStatus("Starting");
+        SetTrayIcon(TrayIconState.Normal);
         feed.Preview = IsVisible;
         feed.Start(Profile.Camera, device =>
         {
@@ -342,13 +490,23 @@ public partial class MainWindow : Window
         Capture.IsEnabled = true;
         SetMeter(null);
         TrayStatus("Camera unavailable");
+        SetTrayIcon(TrayIconState.Muted);
         retry.Start();
     }
 
     private void TrayStatus(string text)
     {
         var tip = $"Poise · {text} · {Profile.Name}";
+        if (tip.Length > 63) tip = tip[..62] + "…";
         if (tray.Text != tip) tray.Text = tip;
+    }
+
+    private void SetTrayIcon(TrayIconState state)
+    {
+        CurrentTrayIconState = state;
+        if (trayIcons == null) return;
+        var icon = trayIcons.Get(state);
+        if (!ReferenceEquals(tray.Icon, icon)) tray.Icon = icon;
     }
 
     private void OnCapture(object sender, RoutedEventArgs e)
@@ -417,6 +575,7 @@ public partial class MainWindow : Window
         if (current != null && match == null) monitor.Reset();
         var reading = monitor.Update(now, match, Profile.Threshold, Profile.Grace);
         if (reading?.Notify == true) Alert(reading.Cue);
+        SetTrayIcon(reading?.Below == true ? TrayIconState.BelowTarget : TrayIconState.Normal);
         TrayStatus(reading != null ? $"{reading.Score}% match" : Profile.Baseline == null ? "Set a baseline" : "Waiting for posture");
         if (!IsVisible) return;
 
