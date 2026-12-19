@@ -1,4 +1,4 @@
-Plumb uses two local, unmodified ONNX models. The application never fetches weights.
+Poise uses two local, unmodified ONNX models. The application never fetches weights.
 
 MoveNet SinglePose Lightning by Google, Apache 2.0 (MoveNet-LICENSE.txt)
 ONNX conversion by Xenova

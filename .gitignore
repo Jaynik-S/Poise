@@ -4,3 +4,11 @@
 dist/
 .vs/
 *.user
+
+# OS & temp junk
+Thumbs.db
+desktop.ini
+.DS_Store
+*.bak
+*.tmp
+*.log
