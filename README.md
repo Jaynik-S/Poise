@@ -28,21 +28,15 @@ Poise watches for gradual posture drift during desk work using your existing web
 
 ## Visuals
 
-> [!NOTE]
-> Screenshots are not yet committed to the repository. Capture the views below and save them under `assets/`, then replace these placeholders with embedded images.
->
-> You can generate fresh PNG renders of the live WPF flyout and reminder directly from the test harness:
-> ```powershell
-> dotnet run --project Tests -c Release -r win-arm64 -- --ui --screenshots
-> ```
-> *(Use `-r win-x64` on x64 machines.)* Output PNGs (`dashboard.png`, `alerts.png`, `desks.png`, `reminder.png`, `paused.png`) are written to `Tests/bin/Release/net10.0-windows10.0.22621.0/<rid>/`. Add `--camera` to also capture `profile.png`.
+| Monitor | Alerts | Desks |
+| :---: | :---: | :---: |
+| <img src="assets/monitor.png" alt="Poise Monitor tab showing live landmark overlay, coverage badge, and posture meter" width="260" /> | <img src="assets/alerts.png" alt="Poise Alerts tab showing sensitivity threshold, grace period, and reminder toggles" width="260" /> | <img src="assets/desks.png" alt="Poise Desks tab showing saved desk profiles" width="260" /> |
+| Live mirrored preview, coverage pill, similarity score, and threshold meter. | Tunable threshold (`50%–95%`), grace window (`2–60 sec`), and alert channels. | Independent desk profiles per camera or workspace angle. |
 
-| Planned Asset | What to Capture |
-| --- | --- |
-| `assets/monitor.png` | **Monitor tab** — live mirrored camera preview with sage landmark overlay, coverage pill (`Head & shoulders`), similarity score, threshold meter, and `Recalibrate` / `Pause` actions. |
-| `assets/alerts.png` | **Alerts tab** — `Alert below` and `Wait before alerting` sliders, `Desktop reminder` and `Notification sound` toggles, and `Test alert`. |
-| `assets/desks.png` | **Desks tab** — desk profile list with active selection indicator, `+ New desk`, and `Edit`. |
-| `assets/reminder.png` | **Floating reminder** — compact `Poise · Gentle check` toast showing a targeted posture cue (e.g., *"Lift your head a little."*). |
+<div align="center">
+  <img src="assets/reminder.png" alt="Poise floating desktop reminder toast" width="336" /><br />
+  <sub><em>Non-focus-stealing 6-second floating reminder with a targeted posture cue.</em></sub>
+</div>
 
 ---
 
