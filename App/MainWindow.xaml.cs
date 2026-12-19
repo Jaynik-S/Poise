@@ -144,7 +144,7 @@ public partial class MainWindow : Window
 
     internal Task Finish()
     {
-        if (closing) return feed.Stop();
+        if (closing) return feed.DisposeAsync().AsTask();
         closing = true;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         SystemEvents.PowerModeChanged -= OnPower;
@@ -156,7 +156,7 @@ public partial class MainWindow : Window
         tray.Icon?.Dispose();
         tray.Dispose();
         Video.Clear();
-        return feed.Stop();
+        return feed.DisposeAsync().AsTask();
     }
 
     private async Task QuitAsync()
