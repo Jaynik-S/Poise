@@ -33,13 +33,14 @@ internal sealed class CameraFeed(Dispatcher dispatcher)
                 var device = requested == null ? devices.FirstOrDefault() : devices.FirstOrDefault(d => d.Id == requested.Id);
                 if (device == null) throw new InvalidOperationException("Connect your camera or choose another in Edit profile.");
                 token.ThrowIfCancellationRequested();
-                using var model = new PoseEstimator();
                 await using var camera = new Camera();
                 using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
                 {
                     timeout.CancelAfter(TimeSpan.FromSeconds(12));
                     await camera.OpenAsync(device, timeout.Token);
                 }
+                token.ThrowIfCancellationRequested();
+                using var model = new PoseEstimator();
                 await dispatcher.InvokeAsync(() => connected(device), DispatcherPriority.Normal, token);
                 bool tracking = false;
                 while (!token.IsCancellationRequested)
@@ -58,16 +59,30 @@ internal sealed class CameraFeed(Dispatcher dispatcher)
             }
             catch (Exception ex)
             {
-                if (!token.IsCancellationRequested)
-                    await dispatcher.InvokeAsync(() => { if (!token.IsCancellationRequested) failed(ex); });
+                if (!token.IsCancellationRequested && !dispatcher.HasShutdownStarted)
+                {
+                    try
+                    {
+                        await dispatcher.InvokeAsync(() => { if (!token.IsCancellationRequested) failed(ex); });
+                    }
+                    catch (TaskCanceledException) { }
+                }
             }
             finally
             {
-                await dispatcher.InvokeAsync(() =>
+                if (!dispatcher.HasShutdownStarted)
                 {
-                    if (cancellation == source) cancellation = null;
-                    source.Dispose();
-                });
+                    try
+                    {
+                        await dispatcher.InvokeAsync(() =>
+                        {
+                            if (cancellation == source) cancellation = null;
+                        });
+                    }
+                    catch (TaskCanceledException) { }
+                }
+                Interlocked.CompareExchange(ref cancellation, null, source);
+                source.Dispose();
             }
         });
     }
