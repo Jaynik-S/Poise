@@ -6,6 +6,7 @@ public sealed class Preview : FrameworkElement
 {
     private WriteableBitmap? bitmap;
     private Pose? pose;
+    private Posture? measures;
     private int tone; // 0 = aligned (sage), 1 = below target (warm amber), 2 = calibrating (mist)
 
     private static readonly SolidColorBrush SageFill = Frozen(Color.FromRgb(123, 192, 165));
@@ -25,12 +26,13 @@ public sealed class Preview : FrameworkElement
         return p;
     }
 
-    internal void Update(byte[] pixels, int width, int height, Pose? landmarks, bool below = false, bool calibrating = false)
+    internal void Update(byte[] pixels, int width, int height, Pose? landmarks, Posture? measures, bool below = false, bool calibrating = false)
     {
         if (bitmap?.PixelWidth != width || bitmap.PixelHeight != height)
             bitmap = new(width, height, 96, 96, PixelFormats.Bgra32, null);
         bitmap.WritePixels(new(0, 0, width, height), pixels, width * 4, 0);
         pose = landmarks;
+        this.measures = measures;
         tone = calibrating ? 2 : below ? 1 : 0;
         InvalidateVisual();
     }
@@ -39,6 +41,7 @@ public sealed class Preview : FrameworkElement
     {
         bitmap = null;
         pose = null;
+        measures = null;
         tone = 0;
         InvalidateVisual();
     }
@@ -52,7 +55,7 @@ public sealed class Preview : FrameworkElement
         dc.PushTransform(new ScaleTransform(-1, 1, ActualWidth / 2, 0));
         dc.DrawImage(bitmap, new Rect((ActualWidth - w) / 2, top, w, h));
         dc.Pop();
-        if (pose == null || Posture.Measure(pose) is not { } measures) return;
+        if (pose == null || measures == null) return;
         var link = tone == 2 ? CalLink : tone == 1 ? AmberLink : SageLink;
         var dot = tone == 2 ? CalFill : tone == 1 ? AmberFill : SageFill;
         Point At(Joint p) => new(ActualWidth / 2 - p.X * h, top + p.Y * h);

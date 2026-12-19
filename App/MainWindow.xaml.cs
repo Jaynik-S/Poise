@@ -378,7 +378,7 @@ public partial class MainWindow : Window
         {
             if (IsVisible)
             {
-                Video.Update(pixels, width, height, pose, below: false, calibrating: true);
+                Video.Update(pixels, width, height, pose, current, below: false, calibrating: true);
                 SetCoverage(current?.Coverage ?? "Waiting for face");
             }
             var baseline = calibration.Add(now, current);
@@ -418,7 +418,7 @@ public partial class MainWindow : Window
         if (!IsVisible) return;
 
         bool low = reading?.Below == true;
-        Video.Update(pixels, width, height, pose, below: low, calibrating: false);
+        Video.Update(pixels, width, height, pose, current, below: low, calibrating: false);
         SetCoverage(current?.Coverage ?? "Waiting for face");
         LiveDot.Fill = (Brush)FindResource(low ? "Amber" : "Mint");
         SetMeter(reading?.Score, low);
