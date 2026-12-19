@@ -25,6 +25,8 @@ public partial class MainWindow : Window
     private double retryHintUntil;
     private int? lastMeterValue;
 
+    internal Func<bool> IsNotificationSuppressed { get; set; } = UserNotificationState.IsSuppressed;
+
     internal MainWindow(Preferences preferences, string path)
     {
         prefs = preferences;
@@ -255,6 +257,7 @@ public partial class MainWindow : Window
 
     private void Alert(string cue, bool test = false)
     {
+        if (!test && IsNotificationSuppressed()) return;
         if (Profile.Sound) System.Media.SystemSounds.Asterisk.Play();
         if (!Profile.Notification) return;
         reminder?.Close();
