@@ -24,6 +24,10 @@ using (var model = new PoseEstimator())
     TestScoring();
     TestAlerts();
     TestProfiles();
+    TestStartupHelpers();
+    TestUserNotificationState();
+    TestTrayIcons();
+    await TestCameraFeedLifecycle();
     var sw = Stopwatch.StartNew();
     for (int i = 0; i < 30; i++) model.Estimate(pixels, image.PixelWidth, image.PixelHeight);
     Console.WriteLine($"Average inference: {sw.Elapsed.TotalMilliseconds / 30:F1} ms");
@@ -112,6 +116,17 @@ static void TestAlerts()
     monitor = new();
     Check(!Tick(0) && !Tick(1) && !Tick(1.5, null) && !Tick(2) && !Tick(3) && Tick(4),
         "brief dropout freezes grace without losing confirmed drift");
+
+    monitor = new();
+    bool TickCooldown(double t, int? score = 60) =>
+        monitor.Update(t, score == null ? null : new(score.Value, "cue"), 75, 3, 180)?.Notify == true;
+    Check(!TickCooldown(0) && !TickCooldown(1) && !TickCooldown(2) && TickCooldown(3), "initial alert with custom cooldown");
+    for (int i = 4; i <= 9; i++) TickCooldown(i, 100);
+    Check(!TickCooldown(65) && !TickCooldown(66) && !TickCooldown(67) && !TickCooldown(68) && !TickCooldown(69),
+        "custom cooldown suppresses reminder after 60s");
+    for (int i = 70; i <= 75; i++) TickCooldown(i, 100);
+    Check(!TickCooldown(180) && !TickCooldown(181) && !TickCooldown(182) && TickCooldown(183),
+        "custom cooldown allows reminder once elapsed");
 }
 
 static void TestProfiles()
@@ -121,12 +136,14 @@ static void TestProfiles()
     try
     {
         var prefs = Preferences.Load(path);
+        Check(prefs.Current.CooldownSeconds == 60, "default cooldown is 60 seconds");
         prefs.Save(path);
         prefs.Profiles.Add(new()
         {
             Name = "Side",
             Camera = new("id", "USB"),
             Threshold = 85,
+            CooldownSeconds = 300,
             Sound = true,
             Baseline = new(0.3, 0.08, 0, 0.4, 0, null, null, null, null, null)
         });
@@ -134,8 +151,23 @@ static void TestProfiles()
         prefs.Save(path);
         var saved = Preferences.Load(path);
         Check(saved.Current.Name == "Side" && saved.Current.Baseline == prefs.Current.Baseline
-            && saved.Current.Threshold == 85 && saved.Current.Sound && saved.Current.Camera?.Id == "id"
-            && saved.Profiles[0].Baseline == null, "independent camera profiles and atomic replacement");
+            && saved.Current.Threshold == 85 && saved.Current.CooldownSeconds == 300 && saved.Current.Sound
+            && saved.Current.Camera?.Id == "id" && saved.Profiles[0].Baseline == null,
+            "independent camera profiles and atomic replacement");
+
+        // Backward compatibility: legacy profiles.json without CooldownSeconds loads cleanly with default 60s.
+        File.WriteAllText(path, """{"Profiles":[{"Name":"Legacy","Threshold":75,"Grace":8,"Notification":true,"Sound":false}],"ActiveIndex":0,"Paused":false}""");
+        var legacy = Preferences.Load(path);
+        Check(legacy.Current.Name == "Legacy" && legacy.Current.CooldownSeconds == 60,
+            "legacy profiles without CooldownSeconds default to 60s");
+
+        foreach (int invalid in new[] { 30, 960 })
+        {
+            File.WriteAllText(path, $$"""{"Profiles":[{"Name":"Bad","Threshold":75,"Grace":8,"CooldownSeconds":{{invalid}}}],"ActiveIndex":0}""");
+            try { Preferences.Load(path); throw new Exception($"Invalid cooldown {invalid} accepted"); }
+            catch (InvalidDataException) { Console.WriteLine($"PASS: invalid cooldown {invalid} rejected"); }
+        }
+
         File.WriteAllText(path, """{"Profiles":[]}""");
         try { Preferences.Load(path); throw new Exception("Invalid profiles accepted"); }
         catch (InvalidDataException) { Console.WriteLine("PASS: invalid profiles rejected"); }
@@ -145,4 +177,59 @@ static void TestProfiles()
         File.Delete(path);
         Directory.Delete(folder);
     }
+}
+
+static void TestStartupHelpers()
+{
+    Check(StartupRegistration.BuildCommand(@"C:\Apps\Poise.exe") == "\"C:\\Apps\\Poise.exe\" --tray",
+        "startup command quotes executable path with --tray");
+    Check(StartupRegistration.HasTrayArg(["--tray"])
+        && StartupRegistration.HasTrayArg(["--other", "--TRAY"])
+        && !StartupRegistration.HasTrayArg(["--other"])
+        && !StartupRegistration.HasTrayArg([])
+        && !StartupRegistration.HasTrayArg(null),
+        "startup --tray argument parsing");
+}
+
+static void TestUserNotificationState()
+{
+    Check(UserNotificationState.ShouldSuppress(QueryUserNotificationState.Busy)
+        && UserNotificationState.ShouldSuppress(QueryUserNotificationState.RunningD3dFullScreen)
+        && UserNotificationState.ShouldSuppress(QueryUserNotificationState.PresentationMode)
+        && UserNotificationState.ShouldSuppress(QueryUserNotificationState.QuietTime),
+        "DND, fullscreen, busy, and presentation states suppress live alerts");
+    Check(!UserNotificationState.ShouldSuppress(QueryUserNotificationState.AcceptsNotifications)
+        && !UserNotificationState.ShouldSuppress(QueryUserNotificationState.NotPresent)
+        && !UserNotificationState.ShouldSuppress(QueryUserNotificationState.App),
+        "normal notification states allow live alerts");
+}
+
+static void TestTrayIcons()
+{
+    using var icons = new TrayIcons();
+    var normal = icons.Get(TrayIconState.Normal);
+    var below = icons.Get(TrayIconState.BelowTarget);
+    var muted = icons.Get(TrayIconState.Muted);
+    Check(normal != null && below != null && muted != null
+        && !ReferenceEquals(normal, below) && !ReferenceEquals(normal, muted) && !ReferenceEquals(below, muted)
+        && ReferenceEquals(normal, icons.Get(TrayIconState.Normal)),
+        "tray icons are cached per state with distinct handles");
+    icons.Dispose();
+    icons.Dispose();
+    Console.WriteLine("PASS: tray icons dispose cleanly and idempotently");
+}
+
+static async Task TestCameraFeedLifecycle()
+{
+    int created = 0;
+    var feed = new CameraFeed(
+        System.Windows.Threading.Dispatcher.CurrentDispatcher,
+        createEstimator: () => { created++; return new PoseEstimator(); },
+        idleTimeout: TimeSpan.FromMilliseconds(50));
+    Check(!feed.HasModel && feed.ModelLoadCount == 0 && created == 0,
+        "camera feed defers PoseEstimator creation until camera opens");
+    await feed.DisposeAsync();
+    await feed.DisposeAsync();
+    Check(!feed.HasModel && created == 0,
+        "camera feed disposes cleanly without loading model");
 }
