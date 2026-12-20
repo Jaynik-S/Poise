@@ -43,11 +43,12 @@ public partial class App : Application
                 MessageBox.Show($"Poise couldn’t read your settings. Your original file is safe at\n{backup}", "Poise");
                 prefs = new();
             }
+            bool startInTray = StartupRegistration.HasTrayArg(e.Args);
             var window = new MainWindow(prefs, path);
             MainWindow = window;
             activation = ThreadPool.RegisterWaitForSingleObject(show,
                 (_, _) => Dispatcher.InvokeAsync(window.Restore), null, Timeout.Infinite, false);
-            window.Show();
+            if (!startInTray) window.Show();
             window.Start();
         }
         catch (Exception ex)

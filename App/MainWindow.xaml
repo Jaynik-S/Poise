@@ -178,43 +178,62 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,13">
+                    <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,10">
                         <StackPanel>
-                            <Grid Margin="0,0,0,4">
+                            <Grid Margin="0,0,0,2">
                                 <TextBlock Text="Alert below" FontSize="12.5" FontWeight="Medium"/>
                                 <TextBlock x:Name="ThresholdValue" Foreground="{StaticResource Mint}"
                                            FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                             </Grid>
                             <Slider x:Name="Threshold" Minimum="50" Maximum="95" IsSnapToTickEnabled="True"
                                     IsMoveToPointEnabled="True" ValueChanged="OnRule"
-                                    AutomationProperties.Name="Minimum posture match" Height="28" Margin="0,0,0,10"/>
+                                    AutomationProperties.Name="Minimum posture match" Height="24" Margin="0,0,0,6"/>
 
-                            <Grid Margin="0,0,0,4">
+                            <Grid Margin="0,0,0,2">
                                 <TextBlock Text="Wait before alerting" FontSize="12.5" FontWeight="Medium"/>
                                 <TextBlock x:Name="GraceValue" Foreground="{StaticResource Mint}"
                                            FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                             </Grid>
                             <Slider x:Name="Grace" Minimum="2" Maximum="60" IsSnapToTickEnabled="True"
                                     IsMoveToPointEnabled="True" ValueChanged="OnRule"
-                                    AutomationProperties.Name="Grace period in seconds" Height="28"/>
+                                    AutomationProperties.Name="Grace period in seconds" Height="24" Margin="0,0,0,6"/>
+
+                            <Grid Margin="0,0,0,2">
+                                <TextBlock Text="Reminder cooldown" FontSize="12.5" FontWeight="Medium"/>
+                                <TextBlock x:Name="CooldownValue" Foreground="{StaticResource Mint}"
+                                           FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <Slider x:Name="Cooldown" Minimum="60" Maximum="900" TickFrequency="60"
+                                    SmallChange="60" LargeChange="120" IsSnapToTickEnabled="True"
+                                    IsMoveToPointEnabled="True" ValueChanged="OnRule"
+                                    AutomationProperties.Name="Reminder cooldown in seconds" Height="24"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,7" Margin="0,11,0,0">
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,4" Margin="0,8,0,0">
                         <StackPanel>
-                            <CheckBox x:Name="Notify" Style="{StaticResource Switch}" Click="OnRule"
+                            <CheckBox x:Name="Notify" Style="{StaticResource Switch}" Height="30" Click="OnRule"
                                       Content="Desktop reminder"/>
-                            <Border Height="1" Background="{StaticResource Rule}" Margin="0,3"/>
-                            <CheckBox x:Name="Sound" Style="{StaticResource Switch}" Click="OnRule"
+                            <Border Height="1" Background="{StaticResource Rule}" Margin="0,2"/>
+                            <CheckBox x:Name="Sound" Style="{StaticResource Switch}" Height="30" Click="OnRule"
                                       Content="Notification sound"/>
+                            <Border Height="1" Background="{StaticResource Rule}" Margin="0,2"/>
+                            <CheckBox x:Name="StartWithWindows" Style="{StaticResource Switch}" Height="30"
+                                      Checked="OnStartupToggle" Unchecked="OnStartupToggle"
+                                      Content="Start with Windows"
+                                      ToolTip="Launch Poise silently in the tray when you sign in"/>
                         </StackPanel>
                     </Border>
 
                     <Grid Grid.Row="3">
-                        <TextBlock x:Name="ReminderNote" Style="{StaticResource Secondary}" VerticalAlignment="Center"
-                                   TextWrapping="Wrap" Margin="0,0,10,0"/>
-                        <Button x:Name="TestAlert" HorizontalAlignment="Right" Style="{StaticResource Action}"
-                                Height="34" Content="Test alert" Click="OnTest"/>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ReminderNote" Grid.Column="0" Style="{StaticResource Secondary}"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                        <Button x:Name="TestAlert" Grid.Column="1" HorizontalAlignment="Right"
+                                Style="{StaticResource Action}" Height="32" Content="Test alert" Click="OnTest"/>
                     </Grid>
                 </Grid>
 

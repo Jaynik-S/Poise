@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     private int? lastMeterValue;
 
     internal Func<bool> IsNotificationSuppressed { get; set; } = UserNotificationState.IsSuppressed;
+    internal Func<bool> IsStartupEnabled { get; set; } = StartupRegistration.IsEnabled;
+    internal Func<bool, bool> SetStartupEnabled { get; set; } = static enabled => StartupRegistration.SetEnabled(enabled);
     internal bool IsSnoozed => snoozeUntil is { } until && until > DateTimeOffset.Now;
     internal TrayIconState CurrentTrayIconState { get; private set; }
     internal Forms.ToolStripMenuItem TraySnoozeMenu => traySnooze;
@@ -201,6 +203,13 @@ public partial class MainWindow : Window
         }
     }
 
+    internal void RefreshStartupState()
+    {
+        binding = true;
+        StartWithWindows.IsChecked = IsStartupEnabled();
+        binding = false;
+    }
+
     private void BindProfile()
     {
         binding = true;
@@ -210,8 +219,10 @@ public partial class MainWindow : Window
         ActiveDesk.Text = Profile.Name;
         Threshold.Value = Profile.Threshold;
         Grace.Value = Profile.Grace;
+        Cooldown.Value = Profile.CooldownSeconds;
         Notify.IsChecked = Profile.Notification;
         Sound.IsChecked = Profile.Sound;
+        StartWithWindows.IsChecked = IsStartupEnabled();
         binding = false;
         UpdateRules();
         UpdateBaseline();
@@ -285,6 +296,7 @@ public partial class MainWindow : Window
         if (binding) return;
         Profile.Threshold = (int)Threshold.Value;
         Profile.Grace = (int)Grace.Value;
+        Profile.CooldownSeconds = (int)Cooldown.Value;
         Profile.Notification = Notify.IsChecked == true;
         Profile.Sound = Sound.IsChecked == true;
         UpdateRules();
@@ -293,12 +305,40 @@ public partial class MainWindow : Window
         saveTimer.Start();
     }
 
+    private void OnStartupToggle(object sender, RoutedEventArgs e)
+    {
+        if (binding) return;
+        bool desired = StartWithWindows.IsChecked == true;
+        if (!SetStartupEnabled(desired))
+        {
+            binding = true;
+            StartWithWindows.IsChecked = !desired;
+            binding = false;
+            Footer.Text = "Can’t update startup";
+        }
+        else
+        {
+            Footer.Text = Profile.Baseline == null ? "Set a baseline" : "Tray ready";
+        }
+    }
+
     private void UpdateRules()
     {
         ThresholdValue.Text = $"{Profile.Threshold}%";
         GraceValue.Text = $"{Profile.Grace} sec";
+        CooldownValue.Text = Profile.CooldownSeconds % 60 == 0
+            ? $"{Profile.CooldownSeconds / 60} min"
+            : Profile.CooldownSeconds >= 60
+                ? $"{Profile.CooldownSeconds / 60}m {Profile.CooldownSeconds % 60}s"
+                : $"{Profile.CooldownSeconds} sec";
         TestAlert.IsEnabled = Profile.Notification || Profile.Sound;
-        ReminderNote.Text = TestAlert.IsEnabled ? "At most one reminder per minute." : "Reminders are off. Scores still update.";
+        ReminderNote.Text = !TestAlert.IsEnabled
+            ? "Reminders are off. Scores still update."
+            : Profile.CooldownSeconds == 60
+                ? "At most one reminder per minute."
+                : Profile.CooldownSeconds % 60 == 0
+                    ? $"At most one reminder every {Profile.CooldownSeconds / 60} minutes."
+                    : $"At most one reminder every {Profile.CooldownSeconds} seconds.";
         UpdateThresholdTick();
     }
 
@@ -573,7 +613,7 @@ public partial class MainWindow : Window
 
         var match = current == null ? null : Profile.Baseline?.Compare(current);
         if (current != null && match == null) monitor.Reset();
-        var reading = monitor.Update(now, match, Profile.Threshold, Profile.Grace);
+        var reading = monitor.Update(now, match, Profile.Threshold, Profile.Grace, Profile.CooldownSeconds);
         if (reading?.Notify == true) Alert(reading.Cue);
         SetTrayIcon(reading?.Below == true ? TrayIconState.BelowTarget : TrayIconState.Normal);
         TrayStatus(reading != null ? $"{reading.Score}% match" : Profile.Baseline == null ? "Set a baseline" : "Waiting for posture");

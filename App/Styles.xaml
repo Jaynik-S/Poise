@@ -281,10 +281,11 @@
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
         <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Height" Value="34"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
-                    <Grid Background="Transparent" Height="34">
+                    <Grid Background="Transparent" Height="{TemplateBinding Height}">
                         <ContentPresenter VerticalAlignment="Center"/>
                         <Border x:Name="Track" Width="36" Height="20" Background="{StaticResource Well}"
                                 BorderBrush="{StaticResource RuleStrong}" BorderThickness="1"
