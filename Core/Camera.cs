@@ -42,12 +42,14 @@ public sealed class Camera : IAsyncDisposable
             .Where(s => s.Info.SourceKind == MediaFrameSourceKind.Color)
             .OrderByDescending(s => s.Info.MediaStreamType == MediaStreamType.VideoPreview)
             .FirstOrDefault() ?? throw new InvalidOperationException("This camera has no color stream.");
-        var format = source.CurrentFormat.VideoFormat;
+        var format = source.CurrentFormat?.VideoFormat;
+        if (format is null || format.Width == 0 || format.Height == 0)
+            throw new InvalidOperationException("This camera reported an invalid video format.");
         var scale = Math.Min(1.0, 480.0 / Math.Max(format.Width, format.Height));
         var size = new BitmapSize
         {
-            Width = (uint)Math.Round(format.Width * scale / 2) * 2,
-            Height = (uint)Math.Round(format.Height * scale / 2) * 2
+            Width = Math.Max(2u, (uint)Math.Round(format.Width * scale / 2) * 2),
+            Height = Math.Max(2u, (uint)Math.Round(format.Height * scale / 2) * 2)
         };
         reader = await capture.CreateFrameReaderAsync(source, MediaEncodingSubtypes.Bgra8, size).AsTask(token);
         reader.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;

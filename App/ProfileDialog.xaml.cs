@@ -1,5 +1,7 @@
 namespace Poise;
 
+internal sealed record CameraOption(CameraDevice Device, string Name, bool Disconnected = false);
+
 public partial class ProfileDialog : Window
 {
     private readonly Preferences preferences;
@@ -23,14 +25,30 @@ public partial class ProfileDialog : Window
             try
             {
                 var devices = await CameraDevice.ListAsync();
-                Cameras.ItemsSource = devices;
-                Cameras.SelectedItem = devices.FirstOrDefault(d => d.Id == preferences.Current.Camera?.Id)
-                    ?? (editing?.Camera == null ? devices.FirstOrDefault() : null);
-                if (devices.Length == 0) Note.Text = "Connect a camera, then reopen this dialog.";
-                else if (Cameras.SelectedItem == null) Note.Text = "Your saved camera is disconnected. Choose a replacement or reconnect it.";
+                var (options, selected) = BuildCameraOptions(devices, editing != null ? editing.Camera : preferences.Current.Camera, editing != null);
+                Cameras.ItemsSource = options;
+                Cameras.SelectedItem = selected;
+                if (options.Length == 0) Note.Text = "Connect a camera, then reopen this dialog.";
             }
             catch (Exception) { Note.Text = "Cannot list cameras. Check Windows camera privacy settings."; }
         };
+    }
+
+    internal static (CameraOption[] Options, CameraOption? Selected) BuildCameraOptions(
+        CameraDevice[] devices, CameraDevice? savedCamera, bool isEditing)
+    {
+        var options = devices.Select(d => new CameraOption(d, d.Name)).ToList();
+        var match = savedCamera == null ? null : options.FirstOrDefault(o => o.Device.Id == savedCamera.Id);
+        if (match != null) return (options.ToArray(), match);
+
+        if (isEditing && savedCamera != null)
+        {
+            var placeholder = new CameraOption(savedCamera, $"{savedCamera.Name} (disconnected)", Disconnected: true);
+            options.Insert(0, placeholder);
+            return (options.ToArray(), placeholder);
+        }
+
+        return (options.ToArray(), options.FirstOrDefault());
     }
 
     private void OnDrag(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -40,10 +58,14 @@ public partial class ProfileDialog : Window
 
     private void CameraChanged(object sender, SelectionChangedEventArgs e)
     {
-        Save.IsEnabled = Cameras.SelectedItem != null;
-        bool reset = editing?.Baseline != null && (Cameras.SelectedItem as CameraDevice)?.Id != editing.Camera?.Id;
-        Note.Text = reset ? "Changing cameras clears this profile’s baseline. Capture a new one after saving."
-            : "Use a separate profile for each desk or camera angle. Each has its own baseline and alert settings.";
+        var option = Cameras.SelectedItem as CameraOption;
+        Save.IsEnabled = option != null;
+        bool reset = editing?.Baseline != null && option?.Device.Id != editing.Camera?.Id;
+        Note.Text = option?.Disconnected == true
+            ? "Your saved camera is disconnected. You can still rename this desk without losing its baseline, or choose a replacement."
+            : reset
+                ? "Changing cameras clears this profile’s baseline. Capture a new one after saving."
+                : "Use a separate profile for each desk or camera angle. Each has its own baseline and alert settings.";
     }
 
     private void OnSave(object sender, RoutedEventArgs e)
@@ -55,7 +77,8 @@ public partial class ProfileDialog : Window
             TitleBox.Focus();
             return;
         }
-        if (Cameras.SelectedItem is not CameraDevice device) return;
+        if (Cameras.SelectedItem is not CameraOption option) return;
+        var device = option.Device;
         var profile = editing ?? new Profile();
         if (device.Id != profile.Camera?.Id)
         {
