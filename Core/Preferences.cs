@@ -31,6 +31,8 @@ public sealed class Profile
 
 public sealed class Preferences
 {
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
     public List<Profile> Profiles { get; set; } = [new()];
     public int ActiveIndex { get; set; }
     public bool Paused { get; set; }
@@ -54,7 +56,7 @@ public sealed class Preferences
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(this, JsonOptions));
         File.Move(temporary, path, true);
     }
 }

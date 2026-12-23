@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -69,8 +70,20 @@ internal static class UiChecks
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             window.ProcessFrame(0, photo, pixels, 512, 512);
             Click(window.Capture);
+            Check(window.LiveText.Text == "Calibrating" && window.CaptureLabel.Text == "Cancel capture"
+                && window.ThresholdTick.Visibility == Visibility.Collapsed, "capture enters calibrating state");
+            window.ProcessFrame(0.2, photo, pixels, 512, 512);
+            Check(window.Status.Text == "Get ready…" && window.Score.Text == "—", "settle window shows get ready");
+            Click(window.Capture);
+            Check(window.LiveText.Text == "Live" && window.LiveDot.Fill == (Brush)window.FindResource("Mint")
+                && window.CaptureLabel.Text != "Cancel capture"
+                && window.ThresholdTick.Visibility == Visibility.Visible, "cancel capture resets live state");
+            window.ProcessFrame(0.5, photo, pixels, 512, 512);
+            Check(window.LiveText.Text == "Live", "live state stays reset after cancel");
+            Click(window.Capture);
             for (int i = 0; i < 25; i++) window.ProcessFrame(1 + 0.2 * i, photo, pixels, 512, 512);
-            Check(Preferences.Load(path).Current.Baseline != null && window.Score.Text == "100%", "capture, store and display match");
+            Check(Preferences.Load(path).Current.Baseline != null && window.Score.Text == "100%"
+                && window.ThresholdTick.Visibility == Visibility.Visible, "capture, store and display match");
             Check(window.CurrentTrayIconState == TrayIconState.Normal, "tray icon is normal when on target");
             if (screenshots) Snapshot(window, "dashboard");
             window.TabAlerts.IsChecked = true;
@@ -106,13 +119,16 @@ internal static class UiChecks
             var h = photo.Head;
             static Joint Down(Joint point) => point with { Y = point.Y + 0.10 };
             var dropped = photo with { Head = new(Down(h.RightEye), Down(h.LeftEye), Down(h.Nose), Down(h.RightMouth), Down(h.LeftMouth)) };
+            window.ProcessFrame(6.0, dropped, pixels, 512, 512);
+            window.ProcessFrame(6.5, dropped, pixels, 512, 512);
+            Check(window.Status.Text.StartsWith("Below target · ") && window.Status.Text.EndsWith("s"), "grace countdown shown in status badge");
             window.Close();
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Check(!window.IsVisible, "closing hides the dashboard");
 
             // DND/fullscreen suppresses live alerts while Test alert still displays.
             window.IsNotificationSuppressed = () => true;
-            for (int i = 0; i < 8; i++) window.ProcessFrame(6 + 0.5 * i, dropped, pixels, 512, 512);
+            for (int i = 0; i < 8; i++) window.ProcessFrame(7 + 0.5 * i, dropped, pixels, 512, 512);
             Check(!app.Windows.OfType<Reminder>().Any() && window.CurrentTrayIconState == TrayIconState.BelowTarget,
                 "DND suppresses live reminder and tray icon reflects below target");
             Click(window.TestAlert);
@@ -142,6 +158,16 @@ internal static class UiChecks
             // Manual Resume cancels snooze; short timed snooze auto-resumes.
             Click(window.Pause);
             Check(!window.IsSnoozed && !prefs.Paused, "manual resume cancels snooze");
+            PressKey(window, Key.D2);
+            Check(window.TabAlerts.IsChecked == true, "shortcut 2 switches to alerts");
+            PressKey(window, Key.D3);
+            Check(window.TabDesks.IsChecked == true, "shortcut 3 switches to desks");
+            PressKey(window, Key.D1);
+            Check(window.TabMonitor.IsChecked == true, "shortcut 1 switches to monitor");
+            PressKey(window, Key.P);
+            Check(prefs.Paused, "shortcut P pauses");
+            PressKey(window, Key.P);
+            Check(!prefs.Paused, "shortcut P resumes");
             window.Snooze(TimeSpan.FromMilliseconds(150));
             Check(window.IsSnoozed && window.CurrentTrayIconState == TrayIconState.Muted, "timed snooze activates");
             for (int i = 0; i < 30 && window.IsSnoozed; i++) await Task.Delay(50);
@@ -269,6 +295,13 @@ internal static class UiChecks
     {
         var peer = new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(button);
         ((System.Windows.Automation.Provider.IToggleProvider)peer).Toggle();
+    }
+
+    private static void PressKey(UIElement target, Key key)
+    {
+        var source = PresentationSource.FromVisual(target)
+            ?? throw new InvalidOperationException("No PresentationSource for key event.");
+        target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
     }
 
     private static void Snapshot(Window window, string name)

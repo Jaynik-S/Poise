@@ -3,11 +3,23 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Poise;
 
-internal sealed class FaceDetector(SessionOptions options) : IDisposable
+internal sealed class FaceDetector : IDisposable
 {
     private const int Width = 320, Height = 256, Area = Width * Height;
-    private readonly InferenceSession session = new(Path.Join(AppContext.BaseDirectory, "Assets", "yunet.onnx"), options);
+    private static readonly int[] Strides = [8, 16, 32];
+    private static readonly string[] ClsNames = ["cls_8", "cls_16", "cls_32"];
+    private static readonly string[] ObjNames = ["obj_8", "obj_16", "obj_32"];
+    private static readonly string[] BboxNames = ["bbox_8", "bbox_16", "bbox_32"];
+    private static readonly string[] KpsNames = ["kps_8", "kps_16", "kps_32"];
+    private readonly InferenceSession session;
     private readonly float[] input = new float[3 * Area];
+    private readonly NamedOnnxValue[] inputs;
+
+    public FaceDetector(SessionOptions options)
+    {
+        session = new InferenceSession(Path.Join(AppContext.BaseDirectory, "Assets", "yunet.onnx"), options);
+        inputs = [NamedOnnxValue.CreateFromTensor("input", new DenseTensor<float>(input, [1, 3, Height, Width]))];
+    }
 
     public Face? Detect(ReadOnlySpan<byte> bgra, int width, int height)
     {
@@ -29,19 +41,18 @@ internal sealed class FaceDetector(SessionOptions options) : IDisposable
             }
         }
 
-        var tensor = new DenseTensor<float>(input, [1, 3, Height, Width]);
-        using var outputs = session.Run([NamedOnnxValue.CreateFromTensor("input", tensor)]);
-        var layers = outputs.ToDictionary(o => o.Name, o => o.AsTensor<float>());
+        using var outputs = session.Run(inputs);
         Face? best = null;
         double bestRank = 0;
         // YuNet predicts offsets in grid cells at three resolutions. Keep the
         // strongest nearby face so small background detections don't take over.
-        foreach (var stride in new[] { 8, 16, 32 })
+        for (int i = 0; i < Strides.Length; i++)
         {
-            var cls = layers[$"cls_{stride}"];
-            var obj = layers[$"obj_{stride}"];
-            var boxes = layers[$"bbox_{stride}"];
-            var keypoints = layers[$"kps_{stride}"];
+            int stride = Strides[i];
+            var cls = GetOutput(outputs, ClsNames[i]);
+            var obj = GetOutput(outputs, ObjNames[i]);
+            var boxes = GetOutput(outputs, BboxNames[i]);
+            var keypoints = GetOutput(outputs, KpsNames[i]);
             var columns = Width / stride;
             for (int cell = 0; cell < Area / (stride * stride); cell++)
             {
@@ -62,6 +73,27 @@ internal sealed class FaceDetector(SessionOptions options) : IDisposable
             }
         }
         return best;
+    }
+
+    private static Tensor<float> GetOutput(IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs, string name)
+    {
+        if (outputs is IReadOnlyList<DisposableNamedOnnxValue> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Name == name)
+                    return list[i].AsTensor<float>();
+            }
+        }
+        else
+        {
+            foreach (var output in outputs)
+            {
+                if (output.Name == name)
+                    return output.AsTensor<float>();
+            }
+        }
+        throw new KeyNotFoundException($"Missing ONNX output '{name}'.");
     }
 
     public void Dispose()

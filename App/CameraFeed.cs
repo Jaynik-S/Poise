@@ -116,7 +116,7 @@ internal sealed class CameraFeed(
         }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested)
+            if (!token.IsCancellationRequested && !dispatcher.HasShutdownStarted)
             {
                 try
                 {
