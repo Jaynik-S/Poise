@@ -5,18 +5,28 @@ namespace Poise;
 public partial class Reminder : Window
 {
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(6) };
+    private readonly Action? onSnooze;
 
-    internal Reminder(string heading, string cue, Rect? avoid = null)
+    internal Reminder(string heading, string cue, Rect? avoid = null, Action? onSnooze = null)
     {
+        this.onSnooze = onSnooze;
         InitializeComponent();
         Heading.Text = heading;
         Detail.Text = cue;
+        if (onSnooze == null) SnoozeButton.Visibility = Visibility.Collapsed;
         var pos = ComputePosition(SystemParameters.WorkArea, Width, Height, avoid);
         Left = pos.X;
         Top = pos.Y;
         timer.Tick += (_, _) => Close();
         Closed += (_, _) => timer.Stop();
         timer.Start();
+    }
+
+    private void OnSnooze(object sender, RoutedEventArgs e)
+    {
+        timer.Stop();
+        onSnooze?.Invoke();
+        Close();
     }
 
     internal static Point ComputePosition(Rect area, double width, double height, Rect? avoid = null)

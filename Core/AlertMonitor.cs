@@ -16,7 +16,7 @@ public sealed class AlertMonitor
 
     // All times are monotonic seconds. Camera stalls, looking away and missing
     // landmarks must never count as time spent below the requested threshold.
-    public Reading? Update(double now, Match? match, int threshold, int grace)
+    public Reading? Update(double now, Match? match, int threshold, int grace, int cooldown = 60)
     {
         if (now - last > 1.6) Reset();
         if (match == null)
@@ -53,7 +53,7 @@ public sealed class AlertMonitor
         bool notify = !alerted && left <= 0 && now >= nextAlert && match.Score < threshold;
         if (notify)
         {
-            nextAlert = now + 60;
+            nextAlert = now + Math.Max(1, cooldown);
             alerted = true;
         }
         return new(score, true, left, notify, match.Score < threshold ? match.Cue : "Returning to your baseline…");

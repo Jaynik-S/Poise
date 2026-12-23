@@ -11,6 +11,7 @@ public sealed class Profile
     public DateTimeOffset? Calibrated { get; set; }
     public int Threshold { get; set; } = 75;
     public int Grace { get; set; } = 8;
+    public int CooldownSeconds { get; set; } = 60;
     public bool Notification { get; set; } = true;
     public bool Sound { get; set; }
 
@@ -44,6 +45,7 @@ public sealed class Preferences
         if (data?.Profiles is not { Count: > 0 } || (uint)data.ActiveIndex >= data.Profiles.Count
             || data.Profiles.Any(p => p == null || string.IsNullOrWhiteSpace(p.Name)
                 || p.Threshold is < 50 or > 95 || p.Grace is < 2 or > 60
+                || p.CooldownSeconds is < 60 or > 900
                 || p.Camera is { Id: null or "" } || p.Baseline is { Span: < 0.026 }
                 || p.Baseline != null && p.Camera == null))
             throw new InvalidDataException("Invalid profile settings.");
