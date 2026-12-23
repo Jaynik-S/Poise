@@ -241,7 +241,7 @@ public partial class MainWindow : Window
         Sound.IsChecked = Profile.Sound;
         binding = false;
         UpdateRules();
-        UpdateBaseline();
+        UpdateBaseline(refreshProfiles: false);
     }
 
     internal static string FormatBaseline(DateTimeOffset? calibrated, DateTime today) =>
@@ -251,7 +251,7 @@ public partial class MainWindow : Window
                 : $"Baseline {date.LocalDateTime:MMM d}"
             : "No baseline";
 
-    private void UpdateBaseline()
+    private void UpdateBaseline(bool refreshProfiles = true)
     {
         ActiveDesk.Text = Profile.Name;
         CameraName.Text = Profile.Camera?.Name ?? "";
@@ -260,10 +260,14 @@ public partial class MainWindow : Window
         CaptureLabel.Text = Profile.Baseline == null ? "Capture baseline" : "Recalibrate";
         CaptureGlyph.Text = "\uE722";
         UpdateThresholdTick();
-        // Refresh desk summaries in Desks tab without retriggering selection change
+        if (refreshProfiles) RefreshProfiles();
+    }
+
+    private void RefreshProfiles()
+    {
+
         binding = true;
-        Profiles.ItemsSource = null;
-        Profiles.ItemsSource = prefs.Profiles;
+        Profiles.Items.Refresh();
         Profiles.SelectedIndex = prefs.ActiveIndex;
         binding = false;
     }
@@ -381,7 +385,7 @@ public partial class MainWindow : Window
         feed.Start(Profile.Camera, device =>
         {
             CameraName.Text = device.Name;
-            if (Profile.Camera != device) { Profile.Camera = device; Save(); }
+            if (Profile.Camera != device) { Profile.Camera = device; RefreshProfiles(); Save(); }
         }, (pose, pixels, width, height) => ProcessFrame(clock.Elapsed.TotalSeconds, pose, pixels, width, height), CameraError);
     }
 
@@ -467,7 +471,7 @@ public partial class MainWindow : Window
         {
             if (IsVisible)
             {
-                Video.Update(pixels, width, height, pose, below: false, calibrating: true);
+                Video.Update(pixels, width, height, pose, current, below: false, calibrating: true);
                 SetCoverage(current?.Coverage ?? "Waiting for face");
             }
             var baseline = calibration.Add(now, current);
@@ -514,7 +518,7 @@ public partial class MainWindow : Window
         if (!IsVisible) return;
 
         bool low = reading?.Below == true;
-        Video.Update(pixels, width, height, pose, below: low, calibrating: false);
+        Video.Update(pixels, width, height, pose, current, below: low, calibrating: false);
         SetCoverage(current?.Coverage ?? "Waiting for face");
         LiveDot.Fill = (Brush)FindResource(low ? "Amber" : "Mint");
         SetMeter(reading?.Score, low);
@@ -552,6 +556,11 @@ public partial class MainWindow : Window
         Score.Text = value == null ? "—" : $"{value}%";
         MeterFill.Background = (Brush)FindResource(low ? "Amber" : calibration == null ? "Mint" : "Calibrating");
         UpdateMeterWidth();
+    }
+
+    private void OnPreviewResized(object sender, SizeChangedEventArgs e)
+    {
+        PreviewClip.Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
     }
 
     private void OnMeterResized(object sender, SizeChangedEventArgs e)

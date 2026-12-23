@@ -88,10 +88,6 @@
         <Setter Property="FontSize" Value="11"/>
         <Setter Property="Foreground" Value="{StaticResource Subtle}"/>
     </Style>
-    <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="FontSize" Value="15"/>
-    </Style>
 
     <!-- Surface Panels -->
     <Style x:Key="Card" TargetType="Border">
@@ -176,15 +172,6 @@
         <Setter Property="Foreground" Value="{StaticResource Danger}"/>
         <Setter Property="Background" Value="{StaticResource DangerSoft}"/>
         <Setter Property="BorderBrush" Value="#523533"/>
-    </Style>
-
-    <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource Action}">
-        <Setter Property="FontFamily" Value="{StaticResource Symbols}"/>
-        <Setter Property="FontWeight" Value="Normal"/>
-        <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Padding" Value="0"/>
-        <Setter Property="Width" Value="30"/>
-        <Setter Property="Height" Value="30"/>
     </Style>
 
     <Style x:Key="GhostIconButton" TargetType="Button">
