@@ -2,13 +2,28 @@
 
 Local webcam posture monitoring for Windows 11 — notices when you drift from your desk baseline and sends a specific cue, such as “Lift your head a little.”
 
-[Get started](#get-started) · [Features](#key-features) · [Tune reminders](#tune-reminders) · [How it works](#how-it-works) · [Build from source](#build-from-source)
+[Get started](#get-started) · [Features](#key-features) · [Using Poise](#using-poise) · [How it works](#how-it-works) · [Build from source](#build-from-source)
 
 ![Windows 11](https://img.shields.io/badge/Windows-11-2F6F5E?style=flat-square)
 ![.NET 10](https://img.shields.io/badge/.NET-10-2F6F5E?style=flat-square)
 ![ONNX Runtime](https://img.shields.io/badge/Inference-Local%20ONNX-2F6F5E?style=flat-square)
 
-![Poise Monitor showing an illustrated camera preview with eye and shoulder markers and a 100% baseline match](assets/monitor.png)
+https://github.com/user-attachments/assets/2115d01c-3cc8-4e3f-8e6f-a0ea44cc2821
+
+*25-second walkthrough: live eye and shoulder tracking, drift countdown and gentle check reminder, automatic recovery, alert tuning, and multi-desk profiles — 100% on-device.*
+
+<details>
+<summary>Static screenshots (Monitor, Reminder, Alerts, Desks)</summary>
+
+| Monitor | Live reminder |
+| --- | --- |
+| ![Poise Monitor showing an illustrated camera preview with eye and shoulder markers and a 100% baseline match](assets/monitor.png) | ![Live reminder with a posture cue and a 15-minute snooze button](assets/reminder.png) |
+
+| Alerts | Desks |
+| --- | --- |
+| ![Alerts tab with threshold, wait time, reminder cooldown, desktop and sound options, and Start with Windows](assets/alerts.png) | ![Desks tab showing a saved desk profile with camera name, calibration timestamp, and New desk and Edit controls](assets/desks.png) |
+
+</details>
 
 ## Why Poise
 
@@ -36,13 +51,13 @@ Two bundled ONNX models (**YuNet** and **MoveNet SinglePose Lightning**) run com
 3. On **Monitor**, sit comfortably with your face and shoulders in view. Select **Capture baseline** and hold still for about four seconds.
 4. Once you see a match score (for example, `100%` **On target**), press `Esc` to hide Poise in the system tray. Click the tray icon anytime to reopen it.
 
-> **Note:** The [v1.0.0 release](https://github.com/Jaynik-S/Poise/releases/tag/v1.0.0) predates the current tray controls, keyboard shortcuts, adjustable cooldown, and sign-in option. [Build from source](#build-from-source) to run everything described on this page.
+> **Note:** The [v1.0.0 release](https://github.com/Jaynik-S/Poise/releases/tag/v1.0.0) predates the current tray controls, keyboard shortcuts, adjustable cooldown, and sign-in option. [Build from source](#build-from-source) to run everything shown in the demo above.
 
-## Tune reminders
+## Using Poise
 
-The match score reflects how closely you match your saved baseline. Raise **Alert below** to make Poise stricter; raise **Wait before alerting** if brief movements trigger reminders too soon.
+### Tune reminders
 
-![Alerts tab with threshold, wait time, reminder cooldown, desktop and sound options, and Start with Windows](assets/alerts.png)
+The match score reflects how closely you match your saved baseline. Raise **Alert below** to make Poise stricter, or raise **Wait before alerting** if brief movements trigger reminders too soon.
 
 | Setting | Range | Default |
 | --- | --- | --- |
@@ -50,13 +65,11 @@ The match score reflects how closely you match your saved baseline. Raise **Aler
 | Wait before alerting | 2–60 seconds | 8 seconds |
 | Reminder cooldown | 1–15 minutes | 1 minute |
 
-The **Monitor** countdown shows how long you have to return to your baseline. **Cooldown** sets the minimum gap between reminders, and Poise waits for you to recover before alerting again—even after the cooldown elapses.
+The **Monitor** countdown shows how long you have to return to your baseline before a reminder fires. **Cooldown** sets the minimum gap between reminders, and Poise waits for you to recover before alerting again—even after the cooldown elapses.
 
-Desktop reminders are on by default and sound is off. Select **Test alert** to preview the notification. Poise suppresses automatic reminders when Windows reports `Busy`, `PresentationMode`, `RunningD3dFullScreen`, or `QuietTime`. During a call or screen share, use **Snooze** to guarantee silence.
+Desktop reminders are on by default and sound is off. Select **Test alert** to preview the notification. Automatic reminders pause when Windows reports `Busy`, `PresentationMode`, `RunningD3dFullScreen`, or `QuietTime`; during a call or screen share, use **Snooze** to guarantee silence.
 
-![Live reminder with a posture cue and a 15-minute snooze button](assets/reminder.png)
-
-## Work from the tray
+### Work from the tray
 
 Right-click the tray icon to switch desks, pause, resume, snooze, or quit.
 
@@ -70,11 +83,9 @@ Right-click the tray icon to switch desks, pause, resume, snooze, or quit.
 | `P` | Pause or resume monitoring |
 | `Esc` | Hide the window in the tray |
 
-## Change desks or cameras
+### Switch desks or cameras
 
-Create a desk for each camera angle or chair setup. Each desk stores its camera, numeric baseline, and alert thresholds independently. You can rename a desk even while its camera is disconnected; picking a different camera clears that desk’s saved baseline.
-
-![Desks tab showing a saved desk profile with camera name, calibration timestamp, and New desk and Edit controls](assets/desks.png)
+Create a desk under **Desks** for each camera angle or chair setup. Each desk stores its camera, numeric baseline, and alert thresholds independently. You can rename a desk even while its camera is disconnected; picking a different camera clears that desk’s saved baseline.
 
 If a camera goes offline, reconnect it and select **Retry camera**. If tracking feels inconsistent, light your face from the front and recalibrate. Poise can track your head alone, though shoulder and torso cues depend on which landmarks remain visible during calibration and monitoring.
 

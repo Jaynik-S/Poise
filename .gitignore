@@ -1,4 +1,5 @@
 .tools/
+.tmp-demo/
 **/bin/
 **/obj/
 dist/
