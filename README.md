@@ -10,7 +10,7 @@ Local webcam posture monitoring for Windows 11 — notices when you drift from y
 
 https://github.com/user-attachments/assets/2115d01c-3cc8-4e3f-8e6f-a0ea44cc2821
 
-*25-second walkthrough: live eye and shoulder tracking, drift countdown and gentle check reminder, automatic recovery, alert tuning, and multi-desk profiles — 100% on-device.*
+*28-second walkthrough: four-second baseline calibration, live eye and shoulder tracking, glance immunity, drift countdown and gentle check reminder, automatic recovery, multi-desk profiles, and low-footprint tray mode — 100% on-device.*
 
 <details>
 <summary>Static screenshots (Monitor, Reminder, Alerts, Desks)</summary>
